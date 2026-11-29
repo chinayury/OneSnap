@@ -231,6 +231,11 @@ function App() {
 
   // Auto-copy state: tracks when a fresh capture needs auto-copy after canvas renders
   const [pendingAutoCopy, setPendingAutoCopy] = useState(false);
+  const autoCopyController = useRef<AbortController | null>(null);
+  const cancelAutoCopy = useCallback(() => {
+    autoCopyController.current?.abort();
+    setPendingAutoCopy(false);
+  }, []);
 
   // Settings modal state
   const [showSettings, setShowSettings] = useState(false);
@@ -421,7 +426,7 @@ function App() {
 
   const replaceEditorImage = useCallback((image: CaptureResult | null, savedPath: string | null = null) => {
     editorImageGeneration.current++;
-    setPendingAutoCopy(false);
+    cancelAutoCopy();
     setScreenshot(image);
     resetAnnotations([]);
     setSelectedAnnotationId(null);
@@ -431,7 +436,7 @@ function App() {
     setCropMode(false);
     setIsDrawingCrop(false);
     setLastSavedPath(savedPath);
-  }, [resetAnnotations]);
+  }, [cancelAutoCopy, resetAnnotations]);
 
   const handleCapture = useCallback(async (mode: CaptureMode) => {
     if (mode === 'window') {
@@ -826,11 +831,11 @@ function App() {
   // Crop handlers - snapshot-based workflow
   const handleCropToolSelect = useCallback(() => {
     if (cropMode) return;
-    setPendingAutoCopy(false);
+    cancelAutoCopy();
     setActiveTool('crop');
     setCropMode(true);
     setCropArea(cropState.lastCropArea);
-  }, [cropMode, cropState.lastCropArea]);
+  }, [cancelAutoCopy, cropMode, cropState.lastCropArea]);
 
   const handleCropChange = useCallback((area: CropArea) => {
     setCropArea(area);
@@ -1218,7 +1223,7 @@ function App() {
   }, [lastSavedPath, t]);
 
   // Helper to copy styled canvas to clipboard (used by auto-copy and manual copy)
-  const copyStyledCanvasToClipboard = useCallback(async (): Promise<boolean> => {
+  const copyStyledCanvasToClipboard = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     const stage = stageRef.current;
     if (!stage || !screenshot) return false;
 
@@ -1269,7 +1274,7 @@ function App() {
         canvas.toBlob(resolve, 'image/png');
       });
 
-      if (!blob) return false;
+      if (!blob || signal?.aborted) return false;
 
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': blob }),
@@ -1307,12 +1312,14 @@ function App() {
   useEffect(() => {
     if (!pendingAutoCopy || !screenshotReady) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    autoCopyController.current = controller;
+    const { signal } = controller;
 
     const performAutoCopy = async () => {
       try {
         const cfg = await GetConfig();
-        if (cancelled) return;
+        if (signal.aborted) return;
 
         if (!cfg.export?.autoCopyToClipboard) {
           setPendingAutoCopy(false);
@@ -1321,10 +1328,10 @@ function App() {
 
         // Allow the remaining canvas effects to settle after the screenshot mounts.
         await new Promise(resolve => setTimeout(resolve, 300));
-        if (cancelled) return;
+        if (signal.aborted) return;
 
-        const success = await copyStyledCanvasToClipboard();
-        if (cancelled) return;
+        const success = await copyStyledCanvasToClipboard(signal);
+        if (signal.aborted) return;
 
         if (success) {
           setStatusMessage(t('status.copied'));
@@ -1334,7 +1341,7 @@ function App() {
         console.error('Auto-copy failed:', err);
       }
 
-      if (!cancelled) {
+      if (!signal.aborted) {
         setPendingAutoCopy(false);
       }
     };
@@ -1342,7 +1349,8 @@ function App() {
     performAutoCopy();
 
     return () => {
-      cancelled = true;
+      controller.abort();
+      autoCopyController.current = null;
     };
   }, [pendingAutoCopy, screenshotReady, copyStyledCanvasToClipboard, t]);
 
