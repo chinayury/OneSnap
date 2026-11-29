@@ -221,6 +221,9 @@ function App() {
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
+  const [renderedScreenshot, setRenderedScreenshot] = useState<CaptureResult | null>(null);
+  const screenshotReady = !!screenshot && screenshot === renderedScreenshot;
+  const imageExportDisabled = cropMode || isExporting || !screenshotReady;
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
   const editorImageGeneration = useRef(0);
   const [exportFormat = 'png', setExportFormat] = useState<ExportFormat>();
@@ -418,6 +421,7 @@ function App() {
 
   const replaceEditorImage = useCallback((image: CaptureResult | null, savedPath: string | null = null) => {
     editorImageGeneration.current++;
+    setPendingAutoCopy(false);
     setScreenshot(image);
     resetAnnotations([]);
     setSelectedAnnotationId(null);
@@ -822,6 +826,7 @@ function App() {
   // Crop handlers - snapshot-based workflow
   const handleCropToolSelect = useCallback(() => {
     if (cropMode) return;
+    setPendingAutoCopy(false);
     setActiveTool('crop');
     setCropMode(true);
     setCropArea(cropState.lastCropArea);
@@ -833,7 +838,7 @@ function App() {
 
   // Apply crop by capturing the crop region as a new image
   const handleCropApply = useCallback(() => {
-    if (!cropArea || !screenshot) return;
+    if (!cropArea || !screenshot || !screenshotReady) return;
 
     const stage = stageRef.current;
     if (!stage) return;
@@ -933,7 +938,7 @@ function App() {
     setCropMode(false);
     setCropArea(null);
     setActiveTool('select');
-  }, [cropArea, screenshot, canvasAnnotations, cropState.originalImage, resetAnnotations]);
+  }, [cropArea, screenshot, screenshotReady, canvasAnnotations, cropState.originalImage, resetAnnotations]);
 
   const handleCropCancel = useCallback(() => {
     setCropMode(false);
@@ -1300,7 +1305,7 @@ function App() {
 
   // Auto-copy styled canvas to clipboard after capture completes
   useEffect(() => {
-    if (!pendingAutoCopy || !screenshot) return;
+    if (!pendingAutoCopy || !screenshotReady) return;
 
     let cancelled = false;
 
@@ -1314,8 +1319,7 @@ function App() {
           return;
         }
 
-        // Wait for canvas to render with new screenshot
-        // 300ms accounts for: React re-render + Konva image load
+        // Allow the remaining canvas effects to settle after the screenshot mounts.
         await new Promise(resolve => setTimeout(resolve, 300));
         if (cancelled) return;
 
@@ -1340,7 +1344,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [pendingAutoCopy, screenshot, copyStyledCanvasToClipboard, t]);
+  }, [pendingAutoCopy, screenshotReady, copyStyledCanvasToClipboard, t]);
 
   // Keyboard shortcuts for export, import, and clipboard paste
   useEffect(() => {
@@ -1370,6 +1374,7 @@ function App() {
 
       if (e.ctrlKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
+        if (imageExportDisabled) return;
         if (e.shiftKey) {
           handleSave();
         } else {
@@ -1377,13 +1382,14 @@ function App() {
         }
       } else if (e.ctrlKey && e.key === 'c') {
         e.preventDefault();
+        if (imageExportDisabled) return;
         handleCopyToClipboard();
       }
     };
 
     window.addEventListener('keydown', handleExportKeyDown);
     return () => window.removeEventListener('keydown', handleExportKeyDown);
-  }, [editorShortcutsEnabled, screenshot, handleSave, handleQuickSave, handleCopyToClipboard, handleImportImage, handleClipboardCapture]);
+  }, [editorShortcutsEnabled, imageExportDisabled, screenshot, handleSave, handleQuickSave, handleCopyToClipboard, handleImportImage, handleClipboardCapture]);
 
   return (
     <LangContext.Provider value={lang}>
@@ -1453,7 +1459,7 @@ function App() {
             onApply={handleCropApply}
             onCancel={handleCropCancel}
             onReset={handleCropReset}
-            canApply={!!cropArea && cropArea.width >= 20 && cropArea.height >= 20}
+            canApply={screenshotReady && !!cropArea && cropArea.width >= 20 && cropArea.height >= 20}
             canReset={cropState.originalImage !== null}
           />
         </div>
@@ -1463,6 +1469,7 @@ function App() {
         <EditorCanvas
           shortcutsEnabled={editorShortcutsEnabled}
           screenshot={screenshot}
+          onRenderedScreenshotChange={setRenderedScreenshot}
           padding={padding}
           cornerRadius={cornerRadius}
           shadowSize={shadowSize}
@@ -1548,6 +1555,7 @@ function App() {
           onOpenLibrary={() => setShowLibrary(true)}
           lastSavedPath={lastSavedPath}
           isExporting={isExporting}
+          imageExportDisabled={imageExportDisabled}
         />
       )}
 

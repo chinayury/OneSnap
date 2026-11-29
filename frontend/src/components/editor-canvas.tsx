@@ -12,6 +12,7 @@ import { useT } from '../i18n';
 interface EditorCanvasProps {
   shortcutsEnabled: boolean;
   screenshot: CaptureResult | null;
+  onRenderedScreenshotChange: (image: CaptureResult | null) => void;
   padding: number;
   cornerRadius: number;
   shadowSize: number;
@@ -119,17 +120,24 @@ function calculateOutputDimensions(
 }
 
 function ScreenshotImage({
+  screenshot,
+  onRenderedScreenshotChange,
   src,
   cornerRadius,
   displayWidth,
   displayHeight,
 }: {
+  screenshot: CaptureResult;
+  onRenderedScreenshotChange: (image: CaptureResult | null) => void;
   src: string;
   cornerRadius: number;
   displayWidth: number;
   displayHeight: number;
 }) {
   const [image] = useImage(src);
+  const trackImage = useCallback((node: Konva.Image | null) => {
+    onRenderedScreenshotChange(node ? screenshot : null);
+  }, [onRenderedScreenshotChange, screenshot]);
 
   if (!image) return null;
 
@@ -141,7 +149,7 @@ function ScreenshotImage({
         ctx.closePath();
       }}
     >
-      <KonvaImage image={image} x={0} y={0} width={displayWidth} height={displayHeight} />
+      <KonvaImage ref={trackImage} image={image} x={0} y={0} width={displayWidth} height={displayHeight} />
     </Group>
   );
 }
@@ -244,6 +252,7 @@ function useEffectCanvases(
 export function EditorCanvas({
   shortcutsEnabled,
   screenshot,
+  onRenderedScreenshotChange,
   padding,
   cornerRadius,
   shadowSize,
@@ -866,6 +875,9 @@ export function EditorCanvas({
 
               {/* Screenshot image (scaled down to fit within padding) */}
               <ScreenshotImage
+                key={imageSrc!}
+                screenshot={screenshot}
+                onRenderedScreenshotChange={onRenderedScreenshotChange}
                 src={imageSrc!}
                 cornerRadius={cornerRadius}
                 displayWidth={innerWidth}

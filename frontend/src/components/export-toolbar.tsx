@@ -13,6 +13,7 @@ interface ExportToolbarProps {
   onOpenLibrary: () => void;
   lastSavedPath: string | null;
   isExporting: boolean;
+  imageExportDisabled: boolean;
 }
 
 export function ExportToolbar({
@@ -25,6 +26,7 @@ export function ExportToolbar({
   onOpenLibrary,
   lastSavedPath,
   isExporting,
+  imageExportDisabled,
 }: ExportToolbarProps) {
   const t = useT();
 
@@ -63,7 +65,7 @@ export function ExportToolbar({
         <Tooltip text={t('tip.copy')}>
           <button
             onClick={onCopyToClipboard}
-            disabled={isExporting}
+            disabled={imageExportDisabled}
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium transition-all duration-200
                        bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20
                        text-slate-300 hover:text-white
@@ -95,7 +97,7 @@ export function ExportToolbar({
         <Tooltip text={t('tip.quick.save')}>
           <button
             onClick={onQuickSave}
-            disabled={isExporting}
+            disabled={imageExportDisabled}
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg font-medium transition-all duration-200
                        bg-gradient-to-r from-cyan-500/20 to-teal-500/20 hover:from-cyan-500/30 hover:to-teal-500/30
                        border border-cyan-500/30 hover:border-cyan-500/50
@@ -125,7 +127,7 @@ export function ExportToolbar({
         <Tooltip text={t('tip.save.as')}>
           <button
             onClick={onSave}
-            disabled={isExporting}
+            disabled={imageExportDisabled}
             className="flex items-center gap-1.5 px-4 py-1.5 text-sm rounded-lg font-medium transition-all duration-200
                        bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-400 hover:to-purple-500
                        text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40

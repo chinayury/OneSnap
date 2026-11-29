@@ -20,6 +20,7 @@ coverage.out
 # Env / IDE
 .env
 .env.*
+config.json
 .vscode/
 .idea/
 .DS_Store
