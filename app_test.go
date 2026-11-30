@@ -139,19 +139,19 @@ func TestOnBeforeCloseLogic(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := NewApp()
-			app.config = &config.Config{
+			app.config.Store(&config.Config{
 				Startup: config.StartupConfig{
 					CloseToTray: tt.closeToTray,
 				},
-			}
+			})
 
 			// Note: We can't test actual window hide without runtime context,
 			// but we verify the logic by checking return value
 			// In real execution, this would be called with a runtime context
 			// For this test, we just verify the logic structure is correct
-			if app.config.Startup.CloseToTray != tt.closeToTray {
+			if app.GetConfig().Startup.CloseToTray != tt.closeToTray {
 				t.Errorf("Config not set correctly: got %v, want %v",
-					app.config.Startup.CloseToTray, tt.closeToTray)
+					app.GetConfig().Startup.CloseToTray, tt.closeToTray)
 			}
 		})
 	}

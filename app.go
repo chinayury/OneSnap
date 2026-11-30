@@ -12,7 +12,10 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -37,7 +40,8 @@ type App struct {
 	hotkeyManager    *hotkeys.HotkeyManager
 	overlayManager   *overlay.Manager
 	trayIcon         *tray.TrayIcon
-	config           *config.Config
+	config           atomic.Pointer[config.Config] // Stores immutable settings snapshots.
+	configWriteMu    sync.Mutex
 	lastWidth        int
 	lastHeight       int
 	preCaptureWidth  int // Window size before capture (protected from resize events)
@@ -62,7 +66,7 @@ func (a *App) startup(ctx context.Context) {
 	if err != nil {
 		cfg = config.Default()
 	}
-	a.config = cfg
+	a.config.Store(cfg)
 
 	// Initialize hotkey manager
 	a.hotkeyManager = hotkeys.NewHotkeyManager()
@@ -82,7 +86,7 @@ func (a *App) startup(ctx context.Context) {
 	// Initialize system tray with version in tooltip
 	a.trayIcon = tray.NewTrayIcon("OneSnap " + Version)
 	a.trayIcon.SetCallback(a.onTrayMenu)
-	a.trayIcon.SetLanguage(a.config.Language)
+	a.trayIcon.SetLanguage(cfg.Language)
 	a.trayIcon.SetOnShow(func() {
 		runtime.WindowShow(a.ctx)
 		a.isWindowHidden = false
@@ -104,10 +108,11 @@ func (a *App) startup(ctx context.Context) {
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
 	// Save window size before closing using tracked values
-	if a.config != nil && a.lastWidth >= 800 && a.lastHeight >= 600 {
-		a.config.Window.Width = a.lastWidth
-		a.config.Window.Height = a.lastHeight
-		a.config.Save()
+	if a.config.Load() != nil && a.lastWidth >= 800 && a.lastHeight >= 600 {
+		_ = a.updateConfig(func(cfg *config.Config) {
+			cfg.Window.Width = a.lastWidth
+			cfg.Window.Height = a.lastHeight
+		})
 	}
 
 	// Cleanup resources
@@ -128,7 +133,7 @@ func (a *App) onHotkey(id int) {
 	switch id {
 	case hotkeys.HotkeyFullscreen:
 		// Quick-save mode: capture and save silently, no editor window
-		if a.config.Startup.CaptureMode == "quicksave" {
+		if a.config.Load().Startup.CaptureMode == "quicksave" {
 			go a.quickSaveFullscreen()
 			return
 		}
@@ -137,7 +142,7 @@ func (a *App) onHotkey(id int) {
 		runtime.EventsEmit(a.ctx, "hotkey:region")
 	case hotkeys.HotkeyWindow:
 		// Quick-save mode: capture the foreground window silently
-		if a.config.Startup.CaptureMode == "quicksave" {
+		if a.config.Load().Startup.CaptureMode == "quicksave" {
 			go a.quickSaveForegroundWindow()
 			return
 		}
@@ -199,14 +204,14 @@ func (a *App) notifyQuickSaveFailure(err error) {
 
 // quickSaveSavedText / quickSaveFailText return localized balloon texts.
 func (a *App) quickSaveSavedText(path string) string {
-	if a.config.Language == "en" {
+	if a.config.Load().Language == "en" {
 		return "Saved: " + path
 	}
 	return "已保存：" + path
 }
 
 func (a *App) quickSaveFailText(err error) string {
-	if a.config.Language == "en" {
+	if a.config.Load().Language == "en" {
 		return "Quick save failed: " + err.Error()
 	}
 	return "快速保存失败：" + err.Error()
@@ -215,7 +220,8 @@ func (a *App) quickSaveFailText(err error) string {
 // quickSaveFile writes image bytes to the configured quick-save folder using
 // the configured naming pattern. Returns the full file path.
 func (a *App) quickSaveFile(data []byte, ext string) (string, error) {
-	saveDir := a.config.QuickSave.Folder
+	quickSave := a.config.Load().QuickSave
+	saveDir := quickSave.Folder
 	if saveDir == "" {
 		homeDir, err := os.UserHomeDir()
 		if err != nil {
@@ -230,7 +236,7 @@ func (a *App) quickSaveFile(data []byte, ext string) (string, error) {
 	}
 
 	now := time.Now()
-	pattern := a.config.QuickSave.Pattern
+	pattern := quickSave.Pattern
 	stem := "onesnap_" + now.Format("2006-01-02_15-04-05")
 	if pattern == "date" {
 		stem = "onesnap_" + now.Format("2006-01-02")
@@ -278,13 +284,11 @@ func (a *App) onTrayMenu(menuID int) {
 		runtime.EventsEmit(a.ctx, "tray:library")
 	case tray.MenuLanguage:
 		newLang := "en"
-		if a.config.Language == "en" {
+		if a.config.Load().Language == "en" {
 			newLang = "zh"
 		}
-		a.config.Language = newLang
-		_ = a.config.Save()
-		if a.trayIcon != nil {
-			a.trayIcon.SetLanguage(newLang)
+		if err := a.SaveLanguage(newLang); err != nil {
+			return
 		}
 		runtime.EventsEmit(a.ctx, "lang:changed", newLang)
 	case tray.MenuQuit:
@@ -322,7 +326,7 @@ func (a *App) MinimizeToTray() {
 // OnBeforeClose is called when the window close button is clicked
 // Returns true to prevent the default close behavior (if close-to-tray is enabled)
 func (a *App) OnBeforeClose(ctx context.Context) bool {
-	if a.config != nil && a.config.Startup.CloseToTray {
+	if cfg := a.config.Load(); cfg != nil && cfg.Startup.CloseToTray {
 		// Hide window instead of closing
 		runtime.WindowHide(ctx)
 		a.isWindowHidden = true
@@ -377,7 +381,8 @@ func (a *App) PrepareRegionCapture() (*RegionCaptureData, error) {
 
 	// Only hide and wait if window is currently visible
 	wasVisible := !a.isWindowHidden
-	quickSave := a.config.Startup.CaptureMode == "quicksave"
+	cfg := a.config.Load()
+	quickSave := cfg.Startup.CaptureMode == "quicksave"
 	if !a.isWindowHidden {
 		runtime.WindowHide(a.ctx)
 		a.isWindowHidden = true
@@ -404,7 +409,7 @@ func (a *App) PrepareRegionCapture() (*RegionCaptureData, error) {
 
 	// Show native overlay and get result channel
 	bounds := image.Rect(screenX, screenY, screenX+virtualWidth, screenY+virtualHeight)
-	resultCh := a.overlayManager.Show(rgbaImg, bounds, scaleRatio, a.config.Language)
+	resultCh := a.overlayManager.Show(rgbaImg, bounds, scaleRatio, cfg.Language)
 
 	// Wait for selection result in goroutine
 	go func() {
@@ -673,16 +678,31 @@ type HotkeyConfig struct {
 
 // GetHotkeyConfig returns the current hotkey configuration
 func (a *App) GetHotkeyConfig() HotkeyConfig {
-	return HotkeyConfig{
-		Fullscreen: a.config.Hotkeys.Fullscreen,
-		Region:     a.config.Hotkeys.Region,
-		Window:     a.config.Hotkeys.Window,
-	}
+	return HotkeyConfig(a.config.Load().Hotkeys)
 }
 
 // GetConfig returns the current application configuration
 func (a *App) GetConfig() *config.Config {
-	return a.config
+	cfg := a.config.Load()
+	if cfg == nil {
+		return nil
+	}
+	snapshot := *cfg
+	snapshot.BackgroundImages = slices.Clone(cfg.BackgroundImages)
+	return &snapshot
+}
+
+// updateConfig serializes independent writers so each starts from the last successful save.
+func (a *App) updateConfig(edit func(*config.Config)) error {
+	a.configWriteMu.Lock()
+	defer a.configWriteMu.Unlock()
+	pending := *a.config.Load()
+	edit(&pending)
+	if err := pending.Save(); err != nil {
+		return err
+	}
+	a.config.Store(&pending)
+	return nil
 }
 
 // SaveConfig saves the application configuration
@@ -694,35 +714,30 @@ func (a *App) SaveConfig(cfg *config.Config) error {
 		return nil
 	}
 
-	// Update startup setting if changed
-	if cfg.Startup.LaunchOnStartup != a.config.Startup.LaunchOnStartup {
-		if err := config.SetStartupEnabled(cfg.Startup.LaunchOnStartup); err != nil {
+	a.configWriteMu.Lock()
+	defer a.configWriteMu.Unlock()
+	previous := a.config.Load()
+	pending := *previous
+	pending.Hotkeys = cfg.Hotkeys
+	pending.Startup = cfg.Startup
+	pending.QuickSave = cfg.QuickSave
+	pending.Export = cfg.Export
+	pending.Update.CheckOnStartup = cfg.Update.CheckOnStartup
+	if err := pending.Save(); err != nil {
+		return err
+	}
+
+	if pending.Startup.LaunchOnStartup != previous.Startup.LaunchOnStartup {
+		if err := config.SetStartupEnabled(pending.Startup.LaunchOnStartup); err != nil {
+			if restoreErr := previous.Save(); restoreErr != nil {
+				return errors.Join(err, fmt.Errorf("restore previous settings: %w", restoreErr))
+			}
 			return err
 		}
 	}
 
-	// Update hotkeys if changed
-	hotkeysChanged := cfg.Hotkeys.Fullscreen != a.config.Hotkeys.Fullscreen ||
-		cfg.Hotkeys.Region != a.config.Hotkeys.Region ||
-		cfg.Hotkeys.Window != a.config.Hotkeys.Window
-
-	// Merge modal-managed groups into the live config
-	a.config.Startup = cfg.Startup
-	a.config.QuickSave = cfg.QuickSave
-	a.config.Update.CheckOnStartup = cfg.Update.CheckOnStartup
-	// a.config.Update.SkippedVersion intentionally preserved
-
-	pending := *a.config
-	pending.Hotkeys = cfg.Hotkeys
-	pending.Export = cfg.Export
-	if err := pending.Save(); err != nil {
-		return err
-	}
-	a.config.Hotkeys = pending.Hotkeys
-	a.config.Export = pending.Export
-
-	// Re-register hotkeys if they changed
-	if hotkeysChanged {
+	a.config.Store(&pending)
+	if pending.Hotkeys != previous.Hotkeys {
 		a.hotkeyManager.UnregisterAll()
 		a.registerHotkeysFromConfig()
 	}
@@ -735,11 +750,13 @@ func (a *App) SaveLanguage(language string) error {
 	if language != "zh" && language != "en" {
 		return fmt.Errorf("unsupported language: %s", language)
 	}
-	a.config.Language = language
-	if a.trayIcon != nil {
-		a.trayIcon.SetLanguage(language)
+	if err := a.updateConfig(func(cfg *config.Config) { cfg.Language = language }); err != nil {
+		return err
 	}
-	return a.config.Save()
+	if a.trayIcon != nil {
+		a.trayIcon.SetLanguage(a.config.Load().Language)
+	}
+	return nil
 }
 
 // SelectFolder opens a folder selection dialog
@@ -751,37 +768,38 @@ func (a *App) SelectFolder() (string, error) {
 
 // registerHotkeysFromConfig registers hotkeys based on current config
 func (a *App) registerHotkeysFromConfig() {
+	bindings := a.config.Load().Hotkeys
 	// Parse and register fullscreen hotkey
-	if mods, key, ok := hotkeys.ParseHotkeyString(a.config.Hotkeys.Fullscreen); ok {
+	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Fullscreen); ok {
 		a.hotkeyManager.Register(hotkeys.HotkeyFullscreen, mods, key)
 	}
 
 	// Parse and register region hotkey
-	if mods, key, ok := hotkeys.ParseHotkeyString(a.config.Hotkeys.Region); ok {
+	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Region); ok {
 		a.hotkeyManager.Register(hotkeys.HotkeyRegion, mods, key)
 	}
 
 	// Parse and register window hotkey
-	if mods, key, ok := hotkeys.ParseHotkeyString(a.config.Hotkeys.Window); ok {
+	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Window); ok {
 		a.hotkeyManager.Register(hotkeys.HotkeyWindow, mods, key)
 	}
 }
 
 // GetBackgroundImages returns the list of saved background images (base64 data URLs)
 func (a *App) GetBackgroundImages() []string {
-	if a.config == nil || a.config.BackgroundImages == nil {
+	cfg := a.config.Load()
+	if cfg == nil || cfg.BackgroundImages == nil {
 		return []string{}
 	}
-	return a.config.BackgroundImages
+	return slices.Clone(cfg.BackgroundImages)
 }
 
 // SaveBackgroundImages saves the list of background images to persistent config
 func (a *App) SaveBackgroundImages(images []string) error {
-	if a.config == nil {
+	if a.config.Load() == nil {
 		return nil
 	}
-	a.config.BackgroundImages = images
-	return a.config.Save()
+	return a.updateConfig(func(cfg *config.Config) { cfg.BackgroundImages = slices.Clone(images) })
 }
 
 // OpenImage opens a file dialog to select an image and returns it as a CaptureResult
@@ -870,18 +888,18 @@ func (a *App) OpenURL(url string) {
 
 // SetSkippedVersion sets a version to skip for update notifications
 func (a *App) SetSkippedVersion(version string) error {
-	a.config.Update.SkippedVersion = version
-	return a.config.Save()
+	return a.updateConfig(func(cfg *config.Config) { cfg.Update.SkippedVersion = version })
 }
 
 // GetSkippedVersion returns the version that user chose to skip
 func (a *App) GetSkippedVersion() string {
-	return a.config.Update.SkippedVersion
+	return a.config.Load().Update.SkippedVersion
 }
 
 // GetEditorConfig returns the current editor panel settings
 func (a *App) GetEditorConfig() *config.EditorConfig {
-	return &a.config.Editor
+	editor := a.config.Load().Editor
+	return &editor
 }
 
 // SaveEditorConfig saves editor panel settings to persistent config
@@ -889,15 +907,14 @@ func (a *App) SaveEditorConfig(editor *config.EditorConfig) error {
 	if editor == nil {
 		return nil
 	}
-	a.config.Editor = *editor
-	return a.config.Save()
+	return a.updateConfig(func(cfg *config.Config) { cfg.Editor = *editor })
 }
 
 // ==================== Screenshot Library ====================
 
 // GetLibraryImages returns all screenshots from QuickSave folder
 func (a *App) GetLibraryImages() ([]library.LibraryImage, error) {
-	folder := a.config.QuickSave.Folder
+	folder := a.config.Load().QuickSave.Folder
 	if folder == "" {
 		// Fallback to default location
 		homeDir, err := os.UserHomeDir()
@@ -915,7 +932,7 @@ func (a *App) GetLibraryImages() ([]library.LibraryImage, error) {
 // Security: validates path is within QuickSave folder
 func (a *App) OpenInEditor(imagePath string) (*screenshot.CaptureResult, error) {
 	// Validate path is within QuickSave folder (prevent directory traversal)
-	folder := a.config.QuickSave.Folder
+	folder := a.config.Load().QuickSave.Folder
 	if folder == "" {
 		homeDir, _ := os.UserHomeDir()
 		folder = filepath.Join(homeDir, "Pictures", "OneSnap")
@@ -977,7 +994,7 @@ func (a *App) OpenInEditor(imagePath string) (*screenshot.CaptureResult, error) 
 // Security: validates path is within QuickSave folder
 func (a *App) DeleteScreenshot(imagePath string) error {
 	// Validate path is within QuickSave folder (prevent directory traversal)
-	folder := a.config.QuickSave.Folder
+	folder := a.config.Load().QuickSave.Folder
 	if folder == "" {
 		homeDir, _ := os.UserHomeDir()
 		folder = filepath.Join(homeDir, "Pictures", "OneSnap")

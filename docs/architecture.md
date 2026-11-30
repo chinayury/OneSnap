@@ -50,6 +50,7 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 - 读取 `%APPDATA%\OneSnap\config.json` 时，先初始化默认值，再应用文件中已有的字段。旧配置缺少字段时会沿用当前默认值，显式关闭的选项和零值仍会保留。设置弹窗管理热键、启动、快存、导出和更新检查。 [ShareX 配置定义](https://github.com/ShareX/ShareX/blob/develop/ShareX/ApplicationConfig.cs)
 - 保存时先将完整的 JSON 写入同目录的临时文件，刷新到磁盘并关闭后再替换配置。目标文件被占用时，保存调用返回错误，磁盘上的原配置仍可读取。 [ShareX 写入实现](https://github.com/ShareX/ShareX/blob/develop/ShareX.HelpersLib/Settings/SettingsBase.cs)
+- 设置弹窗沿用草稿，保存成功后才让截图、图库和更新检查读取新值。各入口串行保存配置，避免同时写盘时覆盖其他入口已保存的偏好。修改开机自启时，先写配置文件，再更新 Windows 注册表；注册表更新失败会尝试恢复原配置。[Greenshot 设置对话框](https://github.com/greenshot/greenshot/pull/1783)也将编辑中的设置与当前生效值分开。
 - 快速保存默认目录：`图片\OneSnap`，命名模式 timestamp/date/increment。手动与热键保存共用独占创建逻辑：时间戳和日期重名时追加数字后缀，递增模式使用下一个可用编号；
 - 开机自启：`HKCU\...\CurrentVersion\Run`，每次启动若启用则同步 exe 路径；
 - 清空某项全局截图热键会保存空字符串，注册热键时跳过该项。旧配置缺少字段时沿用默认组合。中英文截图按钮提示显示已保存的组合，禁用时只显示动作说明。[ksnip 的单项热键禁用问题](https://github.com/ksnip/ksnip/issues/316)
