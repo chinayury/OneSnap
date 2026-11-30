@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { ExportFormat } from '../types';
+import type { ExportFormat, HotkeyConfig } from '../types';
 import { HotkeyInput } from './hotkey-input';
 import {
   GetConfig,
@@ -17,6 +17,7 @@ interface SettingsModalProps {
   lang: Lang;
   /** Called immediately when the user switches language in the General tab */
   onLanguageChange: (lang: Lang) => void;
+  onHotkeysSaved: (hotkeys: HotkeyConfig) => void;
   onDefaultFormatSaved: (format: ExportFormat) => void;
   onJpegQualitySaved: (quality: number) => void;
 }
@@ -25,11 +26,7 @@ type SettingsTab = 'general' | 'hotkeys' | 'startup' | 'quicksave' | 'export' | 
 
 // Local interface for easier state management
 interface LocalConfig {
-  hotkeys: {
-    fullscreen: string;
-    region: string;
-    window: string;
-  };
+  hotkeys: HotkeyConfig;
   startup: {
     launchOnStartup: boolean;
     minimizeToTray: boolean;
@@ -81,7 +78,7 @@ const defaultConfig: LocalConfig = {
 };
 
 export function SettingsModal({
-  isOpen, onClose, lang, onLanguageChange, onDefaultFormatSaved, onJpegQualitySaved,
+  isOpen, onClose, lang, onLanguageChange, onHotkeysSaved, onDefaultFormatSaved, onJpegQualitySaved,
 }: SettingsModalProps) {
   const t = useT();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -102,9 +99,9 @@ export function SettingsModal({
       const cfg = await GetConfig();
       const local: LocalConfig = {
         hotkeys: {
-          fullscreen: cfg.hotkeys?.fullscreen || defaultConfig.hotkeys.fullscreen,
-          region: cfg.hotkeys?.region || defaultConfig.hotkeys.region,
-          window: cfg.hotkeys?.window || defaultConfig.hotkeys.window,
+          fullscreen: cfg.hotkeys?.fullscreen ?? defaultConfig.hotkeys.fullscreen,
+          region: cfg.hotkeys?.region ?? defaultConfig.hotkeys.region,
+          window: cfg.hotkeys?.window ?? defaultConfig.hotkeys.window,
         },
         startup: {
           launchOnStartup: cfg.startup?.launchOnStartup || false,
@@ -150,6 +147,7 @@ export function SettingsModal({
         update: new config.UpdateConfig(localConfig.update),
       });
       await SaveConfig(cfg);
+      onHotkeysSaved(localConfig.hotkeys);
       if (localConfig.export.defaultFormat !== originalConfig.export.defaultFormat) {
         onDefaultFormatSaved(localConfig.export.defaultFormat);
       }

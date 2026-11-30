@@ -1,9 +1,10 @@
-import { CaptureMode } from '../types';
+import { CaptureMode, HotkeyConfig } from '../types';
 import { Monitor, Scan, AppWindow, Settings, ChevronDown, FolderOpen, Clipboard } from 'lucide-react';
 import { Tooltip } from './tooltip';
 import { useT } from '../i18n';
 
 interface CaptureToolbarProps {
+  hotkeys?: HotkeyConfig;
   onCapture: (mode: CaptureMode) => void;
   isCapturing: boolean;
   hasScreenshot: boolean;
@@ -14,13 +15,18 @@ interface CaptureToolbarProps {
   onClipboardCapture?: () => void;
 }
 
-export function CaptureToolbar({ onCapture, isCapturing, hasScreenshot, onClear, onMinimize, onOpenSettings, onImportImage, onClipboardCapture }: CaptureToolbarProps) {
+export function CaptureToolbar({ hotkeys, onCapture, isCapturing, hasScreenshot, onClear, onMinimize, onOpenSettings, onImportImage, onClipboardCapture }: CaptureToolbarProps) {
   const t = useT();
+  const captureTip = (mode: CaptureMode) => {
+    const action = t(`tip.${mode}`);
+    const hotkey = hotkeys?.[mode];
+    return hotkey ? t('tip.withHotkey', { action, hotkey }) : action;
+  };
   return (
     <div className="flex items-center gap-4 px-4 py-3 glass">
       <div className="flex gap-2">
         {/* Fullscreen - Primary gradient button */}
-        <Tooltip text={t('tip.fullscreen')} side="bottom">
+        <Tooltip text={captureTip('fullscreen')} side="bottom">
           <button
             onClick={() => onCapture('fullscreen')}
             disabled={isCapturing}
@@ -36,7 +42,7 @@ export function CaptureToolbar({ onCapture, isCapturing, hasScreenshot, onClear,
         </Tooltip>
 
         {/* Region - Cyan/teal gradient */}
-        <Tooltip text={t('tip.region')} side="bottom">
+        <Tooltip text={captureTip('region')} side="bottom">
           <button
             onClick={() => onCapture('region')}
             disabled={isCapturing}
@@ -52,7 +58,7 @@ export function CaptureToolbar({ onCapture, isCapturing, hasScreenshot, onClear,
         </Tooltip>
 
         {/* Window - Pink/rose gradient */}
-        <Tooltip text={t('tip.window')} side="bottom">
+        <Tooltip text={captureTip('window')} side="bottom">
           <button
             onClick={() => onCapture('window')}
             disabled={isCapturing}

@@ -52,6 +52,8 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 - 保存时先将完整的 JSON 写入同目录的临时文件，刷新到磁盘并关闭后再替换配置。目标文件被占用时，保存调用返回错误，磁盘上的原配置仍可读取。 [ShareX 写入实现](https://github.com/ShareX/ShareX/blob/develop/ShareX.HelpersLib/Settings/SettingsBase.cs)
 - 快速保存默认目录：`图片\OneSnap`，命名模式 timestamp/date/increment。手动与热键保存共用独占创建逻辑：时间戳和日期重名时追加数字后缀，递增模式使用下一个可用编号；
 - 开机自启：`HKCU\...\CurrentVersion\Run`，每次启动若启用则同步 exe 路径；
+- 清空某项全局截图热键会保存空字符串，注册热键时跳过该项。旧配置缺少字段时沿用默认组合。中英文截图按钮提示显示已保存的组合，禁用时只显示动作说明。[ksnip 的单项热键禁用问题](https://github.com/ksnip/ksnip/issues/316)
+- 全屏、区域和窗口截图可以分别禁用。暂缓增加全局停用开关，以免用户需要同时检查两层设置。[ShareX 热键设置](https://github.com/ShareX/ShareX/blob/develop/ShareX/Presentation/HotkeySettings/HotkeySettingsViewModel.cs)
 - 更新检查：GitHub Releases 最新版 semver 比较，可跳过指定版本。
 
 ### 截图后动作的取舍

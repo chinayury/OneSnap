@@ -13,7 +13,7 @@ import { StatusBar } from './components/status-bar';
 import { AnnotationToolbar } from './components/annotation-toolbar';
 import { ExportToolbar } from './components/export-toolbar';
 import { CropToolbar } from './components/crop-toolbar';
-import { CaptureResult, CaptureMode, WindowInfo, Annotation, EditorTool, OutputRatio, CropArea, CropAspectRatio, CropState, BorderType, LibraryImage, ExportFormat } from './types';
+import { CaptureResult, CaptureMode, WindowInfo, Annotation, EditorTool, OutputRatio, CropArea, CropAspectRatio, CropState, BorderType, LibraryImage, ExportFormat, HotkeyConfig } from './types';
 import {
   CaptureFullscreen,
   CaptureWindow,
@@ -226,6 +226,7 @@ function App() {
   const imageExportDisabled = cropMode || isExporting || !screenshotReady;
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
   const editorImageGeneration = useRef(0);
+  const [hotkeys, setHotkeys] = useState<HotkeyConfig>();
   const [exportFormat = 'png', setExportFormat] = useState<ExportFormat>();
   const [jpegQuality = 95, setJpegQuality] = useState<number>();
 
@@ -300,23 +301,24 @@ function App() {
     });
   }, [padding, cornerRadius, shadowSize, backgroundColor, outputRatio, showBackground, inset, autoBackground, insetBackgroundColor, shapeCornerRadius, borderEnabled, borderWeight, borderColor, borderOpacity, borderType, editorSettingsLoaded]);
 
-  // Load export settings from config on startup
+  // Load toolbar preferences and the UI language on startup
   useEffect(() => {
-    const loadExportSettings = async () => {
+    const loadPreferences = async () => {
       try {
         const cfg = await GetConfig();
         // A choice made while the config was loading takes precedence.
         const defaultFormat = cfg.export?.defaultFormat === 'jpeg' ? 'jpeg' : 'png';
+        setHotkeys(current => current ?? cfg.hotkeys);
         setExportFormat(current => current ?? defaultFormat);
         setJpegQuality(current => current ?? (cfg.export?.jpegQuality || 95));
         if (isLang(cfg.language)) {
           setLangState(cfg.language);
         }
       } catch (err) {
-        console.error('Failed to load export settings:', err);
+        console.error('Failed to load preferences:', err);
       }
     };
-    loadExportSettings();
+    loadPreferences();
   }, []);
 
   // Check for updates on startup
@@ -1420,6 +1422,7 @@ function App() {
       )}
       <TitleBar onMinimize={handleMinimizeToTray} />
       <CaptureToolbar
+        hotkeys={hotkeys}
         onCapture={handleCapture}
         isCapturing={isCapturing}
         hasScreenshot={!!screenshot}
@@ -1587,6 +1590,7 @@ function App() {
         onClose={() => setShowSettings(false)}
         lang={lang}
         onLanguageChange={setLang}
+        onHotkeysSaved={setHotkeys}
         onDefaultFormatSaved={setExportFormat}
         onJpegQualitySaved={setJpegQuality}
       />
