@@ -2,6 +2,7 @@ package tray
 
 import (
 	"os"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -142,7 +143,7 @@ type TrayIcon struct {
 	nid      NOTIFYICONDATAW
 	hIcon    uintptr
 	tooltip  string
-	lang     string
+	english  atomic.Bool
 	visible  bool
 	callback TrayMenuCallback
 	onShow   func()
@@ -176,12 +177,11 @@ func (t *TrayIcon) SetOnShow(cb func()) {
 
 // SetLanguage updates the tray menu language ("zh" or "en")
 func (t *TrayIcon) SetLanguage(lang string) {
-	t.lang = lang
+	t.english.Store(lang == "en")
 }
 
 // menuLabel returns a tray menu label for the configured language
-func (t *TrayIcon) menuLabel(key string) string {
-	en := t.lang == "en"
+func menuLabel(key string, en bool) string {
 	switch key {
 	case "show":
 		if en {
@@ -364,14 +364,15 @@ func (t *TrayIcon) showMenu() {
 	}
 
 	// Add menu items (localized per configured language)
-	appendMenu(hMenu, MF_STRING, MenuShow, t.menuLabel("show"))
+	en := t.english.Load()
+	appendMenu(hMenu, MF_STRING, MenuShow, menuLabel("show", en))
 	appendMenu(hMenu, MF_SEPARATOR, 0, "")
-	appendMenu(hMenu, MF_STRING, MenuFullscreen, t.menuLabel("fullscreen"))
-	appendMenu(hMenu, MF_STRING, MenuRegion, t.menuLabel("region"))
-	appendMenu(hMenu, MF_STRING, MenuWindow, t.menuLabel("window"))
+	appendMenu(hMenu, MF_STRING, MenuFullscreen, menuLabel("fullscreen", en))
+	appendMenu(hMenu, MF_STRING, MenuRegion, menuLabel("region", en))
+	appendMenu(hMenu, MF_STRING, MenuWindow, menuLabel("window", en))
 	appendMenu(hMenu, MF_SEPARATOR, 0, "")
-	appendMenu(hMenu, MF_STRING, MenuLanguage, t.menuLabel("language"))
-	appendMenu(hMenu, MF_STRING, MenuQuit, t.menuLabel("quit"))
+	appendMenu(hMenu, MF_STRING, MenuLanguage, menuLabel("language", en))
+	appendMenu(hMenu, MF_STRING, MenuQuit, menuLabel("quit", en))
 
 	// Get cursor position
 	var pt POINT

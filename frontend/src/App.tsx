@@ -26,7 +26,6 @@ import {
   GetConfig,
   GetEditorConfig,
   SaveEditorConfig,
-  SaveLanguage,
   OpenImage,
   GetClipboardImage,
   CheckForUpdate,
@@ -144,12 +143,9 @@ function App() {
   const [statusMessage, setStatusMessage] = useState<string | undefined>();
 
   // UI language (persisted in Go config; switchable in Settings > General or from the tray)
-  const [lang, setLangState] = useState<Lang>('zh');
+  const [savedLang, setSavedLang] = useState<Lang | null>(null);
+  const lang = savedLang ?? 'zh';
   const t = useCallback((key: MsgKey, params?: Record<string, string | number>) => translate(lang, key, params), [lang]);
-  const setLang = useCallback((l: Lang) => {
-    setLangState(l);
-    SaveLanguage(l).catch(err => console.error('Failed to save language:', err));
-  }, []);
 
   // Editor settings (loaded from Go config on startup)
   const [padding, setPadding] = useState(DEFAULT_EDITOR_SETTINGS.padding);
@@ -303,6 +299,9 @@ function App() {
 
   // Load toolbar preferences and the UI language on startup
   useEffect(() => {
+    EventsOn('lang:changed', (language: unknown) => {
+      if (isLang(language)) setSavedLang(language);
+    });
     const loadPreferences = async () => {
       try {
         const cfg = await GetConfig();
@@ -311,14 +310,16 @@ function App() {
         setHotkeys(current => current ?? cfg.hotkeys);
         setExportFormat(current => current ?? defaultFormat);
         setJpegQuality(current => current ?? (cfg.export?.jpegQuality || 95));
-        if (isLang(cfg.language)) {
-          setLangState(cfg.language);
+        const language = cfg.language;
+        if (isLang(language)) {
+          setSavedLang(current => current ?? language);
         }
       } catch (err) {
         console.error('Failed to load preferences:', err);
       }
     };
     loadPreferences();
+    return () => EventsOff('lang:changed');
   }, []);
 
   // Check for updates on startup
@@ -679,12 +680,6 @@ function App() {
     EventsOn('hotkey:window', handleWindow);
     EventsOn('region:selected', handleRegionSelected);
     EventsOn('tray:library', handleTrayLibrary);
-    // Language switched from the tray menu
-    EventsOn('lang:changed', (l: unknown) => {
-      if (isLang(l)) {
-        setLangState(l);
-      }
-    });
 
     return () => {
       EventsOff('hotkey:fullscreen');
@@ -692,7 +687,6 @@ function App() {
       EventsOff('hotkey:window');
       EventsOff('region:selected');
       EventsOff('tray:library');
-      EventsOff('lang:changed');
     };
   }, [handleCapture, handleNativeRegionSelect]);
 
@@ -1589,7 +1583,6 @@ function App() {
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
         lang={lang}
-        onLanguageChange={setLang}
         onHotkeysSaved={setHotkeys}
         onDefaultFormatSaved={setExportFormat}
         onJpegQualitySaved={setJpegQuality}

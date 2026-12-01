@@ -283,14 +283,19 @@ func (a *App) onTrayMenu(menuID int) {
 		// Emit event to open library window
 		runtime.EventsEmit(a.ctx, "tray:library")
 	case tray.MenuLanguage:
-		newLang := "en"
-		if a.config.Load().Language == "en" {
-			newLang = "zh"
+		err := a.changeLanguage(func(current string) string {
+			if current == "en" {
+				return "zh"
+			}
+			return "en"
+		})
+		if err != nil && a.trayIcon != nil {
+			message := "保存界面语言失败，请重试"
+			if a.config.Load().Language == "en" {
+				message = "Failed to save the display language. Please try again."
+			}
+			a.trayIcon.ShowBalloon("OneSnap", message)
 		}
-		if err := a.SaveLanguage(newLang); err != nil {
-			return
-		}
-		runtime.EventsEmit(a.ctx, "lang:changed", newLang)
 	case tray.MenuQuit:
 		// Quit the application - use goroutine to avoid blocking tray menu
 		go func() {
@@ -698,10 +703,15 @@ func (a *App) updateConfig(edit func(*config.Config)) error {
 	defer a.configWriteMu.Unlock()
 	pending := *a.config.Load()
 	edit(&pending)
+	return a.saveConfigLocked(&pending)
+}
+
+// saveConfigLocked publishes the snapshot only after the write succeeds.
+func (a *App) saveConfigLocked(pending *config.Config) error {
 	if err := pending.Save(); err != nil {
 		return err
 	}
-	a.config.Store(&pending)
+	a.config.Store(pending)
 	return nil
 }
 
@@ -745,16 +755,28 @@ func (a *App) SaveConfig(cfg *config.Config) error {
 	return nil
 }
 
-// SaveLanguage persists the UI language ("zh" or "en") and syncs the tray menu
+// SaveLanguage persists the UI language selected in Settings.
 func (a *App) SaveLanguage(language string) error {
 	if language != "zh" && language != "en" {
 		return fmt.Errorf("unsupported language: %s", language)
 	}
-	if err := a.updateConfig(func(cfg *config.Config) { cfg.Language = language }); err != nil {
+	return a.changeLanguage(func(string) string { return language })
+}
+
+// Keep tray toggles and explicit selections in the same order on disk and in the UI.
+func (a *App) changeLanguage(selectLanguage func(string) string) error {
+	a.configWriteMu.Lock()
+	defer a.configWriteMu.Unlock()
+	pending := *a.config.Load()
+	pending.Language = selectLanguage(pending.Language)
+	if err := a.saveConfigLocked(&pending); err != nil {
 		return err
 	}
 	if a.trayIcon != nil {
-		a.trayIcon.SetLanguage(a.config.Load().Language)
+		a.trayIcon.SetLanguage(pending.Language)
+	}
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "lang:changed", pending.Language)
 	}
 	return nil
 }

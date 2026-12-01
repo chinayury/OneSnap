@@ -4,6 +4,7 @@ import { HotkeyInput } from './hotkey-input';
 import {
   GetConfig,
   SaveConfig,
+  SaveLanguage,
   SelectFolder,
 } from '../../wailsjs/go/main/App';
 import { config } from '../../wailsjs/go/models';
@@ -15,8 +16,6 @@ interface SettingsModalProps {
   onClose: () => void;
   /** Current UI language (controlled by App) */
   lang: Lang;
-  /** Called immediately when the user switches language in the General tab */
-  onLanguageChange: (lang: Lang) => void;
   onHotkeysSaved: (hotkeys: HotkeyConfig) => void;
   onDefaultFormatSaved: (format: ExportFormat) => void;
   onJpegQualitySaved: (quality: number) => void;
@@ -78,18 +77,21 @@ const defaultConfig: LocalConfig = {
 };
 
 export function SettingsModal({
-  isOpen, onClose, lang, onLanguageChange, onHotkeysSaved, onDefaultFormatSaved, onJpegQualitySaved,
+  isOpen, onClose, lang, onHotkeysSaved, onDefaultFormatSaved, onJpegQualitySaved,
 }: SettingsModalProps) {
   const t = useT();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [localConfig, setLocalConfig] = useState<LocalConfig>(defaultConfig);
   const [originalConfig, setOriginalConfig] = useState<LocalConfig>(defaultConfig);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingLanguage, setIsSavingLanguage] = useState(false);
+  const [languageSaveFailed, setLanguageSaveFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Load config when modal opens
   useEffect(() => {
     if (isOpen) {
+      setLanguageSaveFailed(false);
       loadConfig();
     }
   }, [isOpen]);
@@ -130,6 +132,18 @@ export function SettingsModal({
     } catch (err) {
       console.error('Failed to load config:', err);
       setError(t('settings.error.load'));
+    }
+  };
+
+  const handleLanguageChange = async (language: Lang) => {
+    setLanguageSaveFailed(false);
+    setIsSavingLanguage(true);
+    try {
+      await SaveLanguage(language);
+    } catch {
+      setLanguageSaveFailed(true);
+    } finally {
+      setIsSavingLanguage(false);
     }
   };
 
@@ -203,6 +217,7 @@ export function SettingsModal({
           <h2 className="text-lg font-bold text-gradient">{t('settings.title')}</h2>
           <button
             onClick={handleCancel}
+            disabled={isSavingLanguage}
             className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all duration-200"
           >
             <X className="w-5 h-5" />
@@ -237,7 +252,9 @@ export function SettingsModal({
                 <label className="block text-sm text-slate-300 font-medium mb-2">{t('settings.language')}</label>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => onLanguageChange('zh')}
+                    onClick={() => handleLanguageChange('zh')}
+                    disabled={isSavingLanguage || isSaving}
+                    aria-pressed={lang === 'zh'}
                     className={`flex-1 px-4 py-2.5 rounded-xl font-medium transition-all duration-200 ${
                       lang === 'zh'
                         ? 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/30'
@@ -247,7 +264,9 @@ export function SettingsModal({
                     中文
                   </button>
                   <button
-                    onClick={() => onLanguageChange('en')}
+                    onClick={() => handleLanguageChange('en')}
+                    disabled={isSavingLanguage || isSaving}
+                    aria-pressed={lang === 'en'}
                     className={`flex-1 px-4 py-2.5 rounded-xl font-medium transition-all duration-200 ${
                       lang === 'en'
                         ? 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/30'
@@ -258,6 +277,9 @@ export function SettingsModal({
                   </button>
                 </div>
                 <p className="text-xs text-slate-400 mt-2">{t('settings.language.hint')}</p>
+                {languageSaveFailed && (
+                  <p role="alert" className="text-sm text-rose-300 mt-2">{t('settings.error.language')}</p>
+                )}
               </div>
             </div>
           )}
@@ -585,6 +607,7 @@ export function SettingsModal({
         <div className="flex justify-end gap-3 p-5 border-t border-white/10">
           <button
             onClick={handleCancel}
+            disabled={isSavingLanguage}
             className="px-5 py-2.5 rounded-xl font-medium transition-all duration-200
                        bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20
                        text-slate-300 hover:text-white"
@@ -593,7 +616,7 @@ export function SettingsModal({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving}
+            disabled={isSaving || isSavingLanguage}
             className="px-5 py-2.5 rounded-xl font-medium transition-all duration-200
                        bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-400 hover:to-purple-500
                        text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40

@@ -186,6 +186,7 @@ const zh: Record<string, string> = {
   'settings.updates.check.hint': '应用启动时自动检查新版本',
   'settings.updates.desc': '发现新版本时会通知你，更新包从 GitHub Releases 下载。',
   'settings.error.save': '保存设置失败',
+  'settings.error.language': '保存界面语言失败，请重试',
   'settings.error.load': '加载设置失败',
   'settings.tab.tip': '{name}设置',
 
@@ -461,6 +462,7 @@ const en: Record<string, string> = {
   'settings.updates.check.hint': 'Automatically check for new versions when the app starts',
   'settings.updates.desc': 'You will be notified when a new version is available. Updates are downloaded from GitHub Releases.',
   'settings.error.save': 'Failed to save settings',
+  'settings.error.language': 'Failed to save the display language. Please try again.',
   'settings.error.load': 'Failed to load settings',
   'settings.tab.tip': '{name} settings',
 
