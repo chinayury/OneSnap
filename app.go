@@ -598,6 +598,7 @@ type SaveImageResult struct {
 	Success  bool   `json:"success"`
 	FilePath string `json:"filePath"`
 	Error    string `json:"error,omitempty"`
+	Canceled bool   `json:"canceled,omitempty"`
 }
 
 // SaveImage saves a base64 encoded image to a file using a save dialog
@@ -627,7 +628,7 @@ func (a *App) SaveImage(imageData string, format string) SaveImageResult {
 	}
 
 	if filePath == "" {
-		return SaveImageResult{Success: false, Error: "No file selected"}
+		return SaveImageResult{Canceled: true}
 	}
 
 	// Ensure correct extension

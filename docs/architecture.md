@@ -74,6 +74,8 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 截图自动复制从读取设置到生成 PNG 共用一个取消信号。进入裁剪、清空编辑器或换图时，编辑器立即取消旧请求。编码结束后再检查一次信号，只有仍有效的截图才会写入剪贴板。[ShareX 对编辑和复制顺序的修复](https://github.com/ShareX/ShareX/pull/9155)
 
+取消另存为时，后端返回取消标志，状态栏恢复显示图片尺寸。文件写入失败时仍显示错误。快速保存完成后，编辑器先核对图片代次，再复制路径。若用户已换图或清空编辑器，原文件照常保存，当前剪贴板和状态栏由新操作管理。[ksnip 取消保存的处理](https://github.com/ksnip/ksnip/blob/master/src/gui/operations/SaveOperation.cpp#L59-L99) · [Spectacle 导出后复制路径](https://github.com/KDE/spectacle/blob/master/src/ExportManager.cpp#L779-L825)
+
 ### 截图库的加载上限
 
 打开截图库时，OneSnap 先按文件修改时间从新到旧排序，再依次解码缩略图，最多显示 500 张。修改时间相同的图片按文件名排序。遇到损坏或无法读取的图片会继续向后查找，直到填满列表或扫描结束。[ShareX 的图库更新记录](https://getsharex.com/changelog-classic)也介绍了通过限制图片数量来缩短大型图库加载时间的做法。

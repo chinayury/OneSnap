@@ -1143,25 +1143,33 @@ function App() {
       const base64Data = getBase64FromDataUrl(dataUrl);
       const result = await SaveImage(base64Data, exportFormat);
 
+      if (imageGeneration !== editorImageGeneration.current) return;
+      if (result.canceled) {
+        setStatusMessage(undefined);
+        return;
+      }
       if (result.success) {
-        if (imageGeneration === editorImageGeneration.current) {
-          setLastSavedPath(result.filePath);
-        }
+        setLastSavedPath(result.filePath);
         setStatusMessage(t('status.saved', { path: result.filePath }));
       } else {
         setStatusMessage(result.error || t('status.save.failed'));
       }
     } catch (error) {
+      if (imageGeneration !== editorImageGeneration.current) return;
       console.error('Save failed:', error);
       setStatusMessage(t('status.save.failed'));
+    } finally {
+      setIsExporting(false);
     }
 
-    setIsExporting(false);
-    setTimeout(() => setStatusMessage(undefined), 3000);
+    setTimeout(() => {
+      if (imageGeneration === editorImageGeneration.current) setStatusMessage(undefined);
+    }, 3000);
   }, [exportFormat, getCanvasDataUrl, t]);
 
   const handleQuickSave = useCallback(async () => {
     const imageGeneration = editorImageGeneration.current;
+    const isCurrentImage = () => imageGeneration === editorImageGeneration.current;
     const dataUrl = getCanvasDataUrl(exportFormat);
     if (!dataUrl) {
       setStatusMessage(t('status.export.no.canvas'));
@@ -1171,32 +1179,35 @@ function App() {
     setIsExporting(true);
     setStatusMessage(t('status.saving'));
 
+    let message: string;
     try {
       const base64Data = getBase64FromDataUrl(dataUrl);
       const result = await QuickSave(base64Data, exportFormat);
+      if (!isCurrentImage()) return;
 
       if (result.success) {
-        if (imageGeneration === editorImageGeneration.current) {
-          setLastSavedPath(result.filePath);
-        }
-        // Auto-copy path to clipboard after QuickSave (per user validation)
+        setLastSavedPath(result.filePath);
         try {
           await navigator.clipboard.writeText(result.filePath);
-          setStatusMessage(t('status.saved.copied', { path: result.filePath }));
+          message = t('status.saved.copied', { path: result.filePath });
         } catch {
-          // Clipboard write may fail in some contexts, still show save success
-          setStatusMessage(t('status.saved', { path: result.filePath }));
+          message = t('status.saved', { path: result.filePath });
         }
       } else {
-        setStatusMessage(result.error || t('status.quick.failed'));
+        message = result.error || t('status.quick.failed');
       }
     } catch (error) {
       console.error('Quick save failed:', error);
-      setStatusMessage(t('status.quick.failed'));
+      message = t('status.quick.failed');
+    } finally {
+      setIsExporting(false);
     }
 
-    setIsExporting(false);
-    setTimeout(() => setStatusMessage(undefined), 3000);
+    if (!isCurrentImage()) return;
+    setStatusMessage(message);
+    setTimeout(() => {
+      if (isCurrentImage()) setStatusMessage(undefined);
+    }, 3000);
   }, [exportFormat, getCanvasDataUrl, t]);
 
   // Copy file path to clipboard

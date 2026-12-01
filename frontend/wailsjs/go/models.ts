@@ -304,6 +304,7 @@ export namespace main {
 	    success: boolean;
 	    filePath: string;
 	    error?: string;
+	    canceled?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SaveImageResult(source);
@@ -314,6 +315,7 @@ export namespace main {
 	        this.success = source["success"];
 	        this.filePath = source["filePath"];
 	        this.error = source["error"];
+	        this.canceled = source["canceled"];
 	    }
 	}
 	export class VirtualScreenBounds {
