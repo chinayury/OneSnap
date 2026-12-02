@@ -76,6 +76,10 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 取消另存为时，后端返回取消标志，状态栏恢复显示图片尺寸。文件写入失败时仍显示错误。快速保存完成后，编辑器先核对图片代次，再复制路径。若用户已换图或清空编辑器，原文件照常保存，当前剪贴板和状态栏由新操作管理。[ksnip 取消保存的处理](https://github.com/ksnip/ksnip/blob/master/src/gui/operations/SaveOperation.cpp#L59-L99) · [Spectacle 导出后复制路径](https://github.com/KDE/spectacle/blob/master/src/ExportManager.cpp#L779-L825)
 
+另存为借鉴 Spectacle 的本地保存流程，将图像写入目标目录中的临时文件，写入并关闭成功后才替换目标文件。暂存过程中出现错误会终止保存，保留原截图。替换操作报错时，编辑器会显示保存失败。手动输入扩展名时如何选择编码器留待单独验证。[Spectacle 本地保存实现](https://github.com/KDE/spectacle/blob/8a439797e3733d73af8236af29a3db4558e3157a/src/ExportManager.cpp#L518-L544) · [ksnip 的文件扩展名处理](https://github.com/ksnip/ksnip/blob/059f022cb9c4bdd30d3e8311eb9199ca92fed4f3/src/backend/saver/ImageSaver.cpp#L27-L56)
+
+在 Windows 上，另存为覆盖已有文件时保留原文件的访问权限和 NTFS 命名数据流。若目标目录的权限继承规则会改变原件的访问权限，保存会停止并提示换一个文件名。符号链接指向的文件会更新，同一原件的其他硬链接仍能读到旧图。如果 Windows 已移走原件，OneSnap 会尝试将其移回。若原路径已被其他文件占用，错误提示会给出原件的备份位置。[Windows 文件替换与恢复语义](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)
+
 ### 截图库的加载上限
 
 打开截图库时，OneSnap 先按文件修改时间从新到旧排序，再依次解码缩略图，最多显示 500 张。修改时间相同的图片按文件名排序。遇到损坏或无法读取的图片会继续向后查找，直到填满列表或扫描结束。[ShareX 的图库更新记录](https://getsharex.com/changelog-classic)也介绍了通过限制图片数量来缩短大型图库加载时间的做法。

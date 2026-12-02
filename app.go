@@ -643,8 +643,7 @@ func (a *App) SaveImage(imageData string, format string) SaveImageResult {
 		return SaveImageResult{Success: false, Error: "Failed to decode image data: " + err.Error()}
 	}
 
-	// Write to file
-	err = os.WriteFile(filePath, data, 0644)
+	err = saveImageFile(filePath, data, ext != "")
 	if err != nil {
 		return SaveImageResult{Success: false, Error: "Failed to save file: " + err.Error()}
 	}
