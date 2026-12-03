@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { X, Download, ExternalLink, SkipForward } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { OpenURL, SetSkippedVersion } from '../../wailsjs/go/main/App';
@@ -5,14 +6,14 @@ import { updater } from '../../wailsjs/go/models';
 import { useT } from '../i18n';
 
 interface UpdateModalProps {
-  isOpen: boolean;
   onClose: () => void;
-  updateInfo: updater.UpdateInfo | null;
+  updateInfo: updater.UpdateInfo;
 }
 
-export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
+export function UpdateModal({ onClose, updateInfo }: UpdateModalProps) {
   const t = useT();
-  if (!isOpen || !updateInfo) return null;
+  const [skipState, setSkipState] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const saving = skipState === 'saving';
 
   const handleDownload = () => {
     if (updateInfo.downloadUrl) {
@@ -28,8 +29,12 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
   };
 
   const handleSkip = async () => {
-    if (updateInfo.latestVersion) {
+    setSkipState('saving');
+    try {
       await SetSkippedVersion(updateInfo.latestVersion);
+    } catch {
+      setSkipState('failed');
+      return;
     }
     onClose();
   };
@@ -41,7 +46,7 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="glass-card rounded-2xl w-full max-w-md flex flex-col overflow-hidden">
+      <div className="glass-card rounded-2xl w-full max-w-md max-h-[calc(100vh-2rem)] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-white/10">
           <div className="flex items-center gap-3">
@@ -55,14 +60,15 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all duration-200"
+            disabled={saving}
+            className="p-2 disabled:opacity-50 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-all duration-200"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 space-y-4">
+        <div className="flex min-h-0 flex-col gap-4 p-5">
           {/* Version info */}
           <div className="flex items-center justify-between p-4 rounded-xl bg-white/5 border border-white/10">
             <div>
@@ -77,7 +83,7 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
           </div>
 
           {/* Release notes */}
-          <div>
+          <div className="flex min-h-0 flex-col">
             <div className="flex items-center justify-between mb-2">
               <p className="text-sm text-slate-300 font-medium">{t('update.whats.new')}</p>
               <button
@@ -116,21 +122,29 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
           </div>
         </div>
 
+        {skipState === 'failed' && (
+          <p role="alert" className="px-5 pb-4 text-sm text-red-300">
+            {t('update.skip.failed')}
+          </p>
+        )}
+
         {/* Footer */}
         <div className="flex justify-between gap-3 p-5 border-t border-white/10">
           <button
             onClick={handleSkip}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all duration-200
+            disabled={saving}
+            className="disabled:opacity-50 flex items-center gap-2 px-3 py-2.5 rounded-xl font-medium transition-all duration-200
                        bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20
                        text-slate-400 hover:text-slate-200"
           >
             <SkipForward className="w-4 h-4" />
-            {t('update.skip')}
+            {saving ? t('status.saving') : t('update.skip')}
           </button>
           <div className="flex gap-3">
             <button
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl font-medium transition-all duration-200
+              disabled={saving}
+              className="disabled:opacity-50 px-4 py-2.5 rounded-xl font-medium transition-all duration-200
                          bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20
                          text-slate-300 hover:text-white"
             >
@@ -138,7 +152,8 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
             </button>
             <button
               onClick={handleDownload}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200
+              disabled={saving}
+              className="disabled:opacity-50 flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all duration-200
                          bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500
                          text-white shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40"
             >

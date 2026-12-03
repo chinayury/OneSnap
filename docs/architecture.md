@@ -56,7 +56,13 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 - 开机自启：`HKCU\...\CurrentVersion\Run`，每次启动若启用则同步 exe 路径；
 - 清空某项全局截图热键会保存空字符串，注册热键时跳过该项。旧配置缺少字段时沿用默认组合。中英文截图按钮提示显示已保存的组合，禁用时只显示动作说明。[ksnip 的单项热键禁用问题](https://github.com/ksnip/ksnip/issues/316)
 - 全屏、区域和窗口截图可以分别禁用。暂缓增加全局停用开关，以免用户需要同时检查两层设置。[ShareX 热键设置](https://github.com/ShareX/ShareX/blob/develop/ShareX/Presentation/HotkeySettings/HotkeySettingsViewModel.cs)
-- 更新检查：GitHub Releases 最新版 semver 比较，可跳过指定版本。
+- 启动时按语义版本比较 GitHub 最新发布与当前版本。只有最新标签与已保存的跳过标签完全相同时，才会略过该新版的提醒。
+
+### 更新提醒
+
+[ShareX 的更新记录](https://github.com/ShareX/sharex.github.io/blob/master/changelog.md)描述了临时关闭提醒的做法。[Sparkle](https://sparkle-project.org/documentation/api-reference/Protocols/SPUUserDriver.html)也区分稍后提醒和跳过版本。OneSnap 保留这两种选择，跳过只针对一个标签，以便后续补丁仍能提醒用户。
+
+[Greenshot 的更新检查](https://github.com/greenshot/greenshot/blob/6d00b7a1a6a9289778db7ffb3c5f9bc6510fad09/src/Greenshot/Settings/ViewModels/SettingsViewModel.Updates.cs#L107-L149)会阻止并发检查，并根据结果显示提示。OneSnap 将这一做法用于保存跳过设置。写入期间，弹窗暂时禁用重复提交和关闭操作。写入成功后弹窗关闭。若写入失败，原设置仍生效，用户可按提示重试，或选择“稍后”关闭本次提醒。
 
 ### 截图后动作的取舍
 

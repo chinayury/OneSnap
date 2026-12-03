@@ -42,7 +42,7 @@
 - 全局热键（默认 `PrintScreen` 全屏、`Ctrl+PrintScreen` 区域、`Ctrl+Shift+PrintScreen` 窗口，均可自定义）
 - 系统托盘：左键打开截图库，双击显示主窗口，右键菜单（跟随界面语言）
 - 开机自启、关闭到托盘、最小化到托盘
-- 启动时检查更新（GitHub Releases）
+- 启动时检查更新（GitHub Releases）。“稍后”只关闭本次提醒，“跳过此版本”保存成功后才会停止提醒该版本。
 
 **双语界面**
 

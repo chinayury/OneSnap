@@ -238,10 +238,9 @@ function App() {
   const [showSettings, setShowSettings] = useState(false);
 
   // Update modal state
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<updater.UpdateInfo | null>(null);
 
-  const editorShortcutsEnabled = !(showLibrary || showSettings || showWindowPicker || showUpdateModal);
+  const editorShortcutsEnabled = !(showLibrary || showSettings || showWindowPicker || updateInfo);
 
   // Load editor settings from Go config on startup
   useEffect(() => {
@@ -338,7 +337,6 @@ function App() {
           if (skippedVersion === info.latestVersion) return;
 
           setUpdateInfo(info);
-          setShowUpdateModal(true);
         }
       } catch (err) {
         console.error('Failed to check for updates:', err);
@@ -1599,11 +1597,9 @@ function App() {
         onJpegQualitySaved={setJpegQuality}
       />
 
-      <UpdateModal
-        isOpen={showUpdateModal}
-        onClose={() => setShowUpdateModal(false)}
-        updateInfo={updateInfo}
-      />
+      {updateInfo && (
+        <UpdateModal updateInfo={updateInfo} onClose={() => setUpdateInfo(null)} />
+      )}
     </div>
     </LangContext.Provider>
   );
