@@ -601,26 +601,26 @@ type SaveImageResult struct {
 	Canceled bool   `json:"canceled,omitempty"`
 }
 
-// SaveImage saves a base64 encoded image to a file using a save dialog
-func (a *App) SaveImage(imageData string, format string) SaveImageResult {
-	// Determine file filter based on format
-	var filters []runtime.FileFilter
-	var defaultExt string
-
+// The first extension is also the default for filenames without a suffix.
+func exportFileType(format string) (name string, extensions []string) {
 	switch strings.ToLower(format) {
 	case "jpeg", "jpg":
-		filters = []runtime.FileFilter{{DisplayName: "JPEG Image", Pattern: "*.jpg;*.jpeg"}}
-		defaultExt = ".jpg"
+		return "JPEG", []string{".jpg", ".jpeg"}
 	default:
-		filters = []runtime.FileFilter{{DisplayName: "PNG Image", Pattern: "*.png"}}
-		defaultExt = ".png"
+		return "PNG", []string{".png"}
 	}
+}
 
-	// Show save dialog
+// SaveImage saves a base64 encoded image to a file using a save dialog
+func (a *App) SaveImage(imageData string, format string) SaveImageResult {
+	name, extensions := exportFileType(format)
 	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:           "Save Screenshot",
-		DefaultFilename: "screenshot" + defaultExt,
-		Filters:         filters,
+		DefaultFilename: "screenshot" + extensions[0],
+		Filters: []runtime.FileFilter{{
+			DisplayName: name + " Image",
+			Pattern:     "*" + strings.Join(extensions, ";*"),
+		}},
 	})
 
 	if err != nil {
@@ -631,10 +631,16 @@ func (a *App) SaveImage(imageData string, format string) SaveImageResult {
 		return SaveImageResult{Canceled: true}
 	}
 
-	// Ensure correct extension
+	// The editor already encoded the canvas. Never rename a confirmed path
+	// or overwrite a file with bytes in a different format.
 	ext := filepath.Ext(filePath)
 	if ext == "" {
-		filePath += defaultExt
+		filePath += extensions[0]
+	} else if !slices.Contains(extensions, strings.ToLower(ext)) {
+		if cfg := a.config.Load(); cfg != nil && cfg.Language == "en" {
+			return SaveImageResult{Error: "Not saved. For " + name + ", use " + strings.Join(extensions, " or ") + ". To switch formats, use the toolbar."}
+		}
+		return SaveImageResult{Error: "未保存。" + name + " 请使用 " + strings.Join(extensions, " 或 ") + " 后缀，也可在工具栏切换格式。"}
 	}
 
 	// Decode base64 data
@@ -653,12 +659,7 @@ func (a *App) SaveImage(imageData string, format string) SaveImageResult {
 
 // QuickSave saves a base64 encoded image to the configured directory
 func (a *App) QuickSave(imageData string, format string) SaveImageResult {
-	// Determine file extension
-	ext := ".png"
-	switch strings.ToLower(format) {
-	case "jpeg", "jpg":
-		ext = ".jpg"
-	}
+	_, extensions := exportFileType(format)
 
 	// Decode base64 data
 	data, err := base64.StdEncoding.DecodeString(imageData)
@@ -666,7 +667,7 @@ func (a *App) QuickSave(imageData string, format string) SaveImageResult {
 		return SaveImageResult{Success: false, Error: "Failed to decode image data: " + err.Error()}
 	}
 
-	filePath, err := a.quickSaveFile(data, ext)
+	filePath, err := a.quickSaveFile(data, extensions[0])
 	if err != nil {
 		return SaveImageResult{Success: false, Error: err.Error()}
 	}
