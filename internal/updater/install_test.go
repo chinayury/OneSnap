@@ -246,7 +246,7 @@ func TestRestoreBackupWhenCurrentMissing(t *testing.T) {
 		"$backup = '" + strings.ReplaceAll(backup, "'", "''") + "'\n" +
 		"$failed = $current + '.onesnap-failed'\n" +
 		"$originalHash = '" + sha256Hex([]byte("OLD-VERSION")) + "'\n" +
-		function + "\nif (-not (Restore-Backup)) { exit 1 }\n"
+		function + "\nif (-not (Restore-Backup)) { Write-Output $script:restoreError; exit 1 }\n"
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShell(script))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("Restore-Backup failed: %v\n%s", err, out)

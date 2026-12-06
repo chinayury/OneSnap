@@ -355,17 +355,18 @@ function Start-App([string]$path) {
 function Open-Fallback {
   if ($fallbackUrl -ne '') { try { Start-Process -FilePath $fallbackUrl -ErrorAction Stop } catch {} }
 }
+$script:restoreError = $null
 function Restore-Backup {
-  if (-not (Test-Path -LiteralPath $backup)) { return $false }
+  if (-not (Test-Path -LiteralPath $backup)) { $script:restoreError = 'backup missing'; return $false }
   try {
     if (Test-Path -LiteralPath $current) {
       if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Force -ErrorAction Stop }
       Move-Item -LiteralPath $current -Destination $failed -Force -ErrorAction Stop
     }
     [System.IO.File]::Move($backup, $current)
-    if ($originalHash -ne '' -and (Get-FileHash -LiteralPath $current -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash.ToLowerInvariant()) { return $false }
+    if ($originalHash -ne '' -and (Get-FileHash -LiteralPath $current -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash.ToLowerInvariant()) { $script:restoreError = 'restored hash mismatch'; return $false }
     return $true
-  } catch { return $false }
+  } catch { $script:restoreError = $_.Exception.Message; return $false }
 }
 function Apply-Replacement {
   $temp = $current + '.onesnap-new-' + [guid]::NewGuid().ToString('N')
