@@ -362,7 +362,7 @@ function Restore-Backup {
       if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Force -ErrorAction Stop }
       Move-Item -LiteralPath $current -Destination $failed -Force -ErrorAction Stop
     }
-    Move-Item -LiteralPath $backup -Destination $current -ErrorAction Stop
+    [System.IO.File]::Move($backup, $current)
     if ($originalHash -ne '' -and (Get-FileHash -LiteralPath $current -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash.ToLowerInvariant()) { return $false }
     return $true
   } catch { return $false }
