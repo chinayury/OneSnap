@@ -7,6 +7,8 @@ import {main} from '../models';
 import {library} from '../models';
 import {windows} from '../models';
 
+export function CancelUpdate():Promise<void>;
+
 export function CaptureDisplay(arg1:number):Promise<screenshot.CaptureResult>;
 
 export function CaptureFullscreen():Promise<screenshot.CaptureResult>;
@@ -17,7 +19,11 @@ export function CaptureWindow(arg1:number):Promise<screenshot.CaptureResult>;
 
 export function CheckForUpdate(arg1:string):Promise<updater.UpdateInfo>;
 
+export function CopyImageToClipboard(arg1:string):Promise<void>;
+
 export function DeleteScreenshot(arg1:string):Promise<void>;
+
+export function DownloadUpdate(arg1:updater.UpdateInfo):Promise<void>;
 
 export function FinishRegionCapture():Promise<void>;
 
@@ -51,6 +57,8 @@ export function GetWindowListWithThumbnails():Promise<Array<windows.WindowInfoWi
 
 export function MinimizeToTray():Promise<void>;
 
+export function InvalidateClipboardWrite():Promise<void>;
+
 export function OpenImage():Promise<screenshot.CaptureResult>;
 
 export function OpenInEditor(arg1:string):Promise<screenshot.CaptureResult>;
@@ -60,6 +68,8 @@ export function OpenURL(arg1:string):Promise<void>;
 export function PrepareRegionCapture():Promise<main.RegionCaptureData>;
 
 export function QuickSave(arg1:string,arg2:string):Promise<main.SaveImageResult>;
+
+export function RestartForUpdate(arg1:string):Promise<void>;
 
 export function SaveBackgroundImages(arg1:Array<string>):Promise<void>;
 
@@ -78,3 +88,5 @@ export function SetSkippedVersion(arg1:string):Promise<void>;
 export function ShowWindow():Promise<void>;
 
 export function UpdateWindowSize(arg1:number,arg2:number):Promise<void>;
+
+export function ValidateHotkeyBinding(arg1:string):Promise<string>;

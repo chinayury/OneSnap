@@ -31,17 +31,19 @@ type Asset struct {
 	Name               string `json:"name"`
 	BrowserDownloadURL string `json:"browser_download_url"`
 	Size               int64  `json:"size"`
+	Digest             string `json:"digest"`
 }
 
 // UpdateInfo contains update check result
 type UpdateInfo struct {
-	Available    bool   `json:"available"`
-	CurrentVer   string `json:"currentVersion"`
-	LatestVer    string `json:"latestVersion"`
-	ReleaseURL   string `json:"releaseUrl"`
-	DownloadURL  string `json:"downloadUrl"`
-	ReleaseNotes string `json:"releaseNotes"`
-	PublishedAt  string `json:"publishedAt"`
+	Available      bool   `json:"available"`
+	CurrentVer     string `json:"currentVersion"`
+	LatestVer      string `json:"latestVersion"`
+	ReleaseURL     string `json:"releaseUrl"`
+	DownloadURL    string `json:"downloadUrl"`
+	DownloadDigest string `json:"downloadDigest"`
+	ReleaseNotes   string `json:"releaseNotes"`
+	PublishedAt    string `json:"publishedAt"`
 }
 
 // CheckForUpdate checks GitHub releases for a newer version
@@ -89,12 +91,14 @@ func CheckForUpdate(currentVersion string) (*UpdateInfo, error) {
 	// Prefer the Windows ZIP built by the release workflow.
 	packageName := "OneSnap-" + latestVer + "-Windows-x64.zip"
 	downloadURL := ""
+	downloadDigest := ""
 	for _, asset := range release.Assets {
 		if asset.BrowserDownloadURL == "" {
 			continue
 		}
 		if strings.EqualFold(asset.Name, packageName) {
 			downloadURL = asset.BrowserDownloadURL
+			downloadDigest = asset.Digest
 			break
 		}
 		name := strings.ToLower(asset.Name)
@@ -109,13 +113,14 @@ func CheckForUpdate(currentVersion string) (*UpdateInfo, error) {
 	}
 
 	return &UpdateInfo{
-		Available:    latest.GreaterThan(current),
-		CurrentVer:   currentVersion,
-		LatestVer:    release.TagName,
-		ReleaseURL:   release.HTMLURL,
-		DownloadURL:  downloadURL,
-		ReleaseNotes: release.Body,
-		PublishedAt:  release.PublishedAt,
+		Available:      latest.GreaterThan(current),
+		CurrentVer:     currentVersion,
+		LatestVer:      release.TagName,
+		ReleaseURL:     release.HTMLURL,
+		DownloadURL:    downloadURL,
+		DownloadDigest: downloadDigest,
+		ReleaseNotes:   release.Body,
+		PublishedAt:    release.PublishedAt,
 	}, nil
 }
 

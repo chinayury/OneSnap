@@ -366,6 +366,90 @@ func (m *HotkeyManager) messageLoop(pendingHotkeys []*Hotkey) {
 	}
 }
 
+// IsSystemReserved reports whether the parsed hotkey conflicts with a
+// Windows/system-level shortcut that OneSnap must not hijack (paste, copy,
+// save, task-switcher shortcuts, etc.). Registering such a shortcut globally
+// would break Ctrl+V (paste) in every other application.
+func IsSystemReserved(modifiers, keyCode uint) bool {
+	hasCtrl := modifiers&ModCtrl != 0
+	hasAlt := modifiers&ModAlt != 0
+	hasShift := modifiers&ModShift != 0
+	hasWin := modifiers&ModWin != 0
+
+	// Windows owns every Win+ combination, including clipboard history and
+	// Win+Shift+V paste-as-plain-text.
+	if hasWin {
+		return true
+	}
+
+	// System navigation and security combinations.
+	if keyCode == 0x09 && (hasAlt || hasCtrl) { // Alt+Tab / Ctrl+Tab
+		return true
+	}
+	if keyCode == 0x2E && hasCtrl && hasAlt { // Ctrl+Alt+Delete
+		return true
+	}
+	if keyCode == 0x0D && hasCtrl { // Ctrl+Enter
+		return true
+	}
+	if keyCode == 0x1B && (hasCtrl || hasAlt) { // Ctrl+Esc / Alt+Esc
+		return true
+	}
+	if keyCode == 0x73 && hasAlt { // Alt+F4
+		return true
+	}
+	if keyCode == 0x20 && hasAlt { // Alt+Space system menu
+		return true
+	}
+	if keyCode == 0x2D && (hasCtrl || hasShift) { // Ctrl+Insert / Shift+Insert
+		return true
+	}
+	if keyCode == 0x2E && hasShift { // Shift+Delete
+		return true
+	}
+	if keyCode == 0x79 && hasShift { // Shift+F10
+		return true
+	}
+
+	// Ctrl+letter/digit combinations belong to applications (clipboard,
+	// undo, save, open, find, tabs, windows). Alt+letter remains available.
+	if hasCtrl && !hasAlt && ((keyCode >= 0x30 && keyCode <= 0x39) || (keyCode >= 0x41 && keyCode <= 0x5A)) {
+		return true
+	}
+
+	// Without Ctrl/Alt/Win, only function keys and PrintScreen are safe bare
+	// global bindings. Shift+letter would still intercept normal typing.
+	if !hasCtrl && !hasAlt {
+		if keyCode >= 0x70 && keyCode <= 0x87 { // F1-F24
+			return false
+		}
+		if keyCode == VK_SNAPSHOT {
+			return false
+		}
+		return true
+	}
+
+	return false
+}
+
+// ValidateHotkeyBinding reports why a hotkey string is not acceptable for a
+// global capture hotkey. Returns "" when the binding is fine, "invalid" when
+// the combination cannot be parsed, or "reserved" when it would hijack a
+// Windows/system shortcut (the frontend localizes these codes).
+func ValidateHotkeyBinding(binding string) string {
+	if strings.TrimSpace(binding) == "" {
+		return "" // Empty binding is allowed (hotkey disabled)
+	}
+	mods, key, ok := ParseHotkeyString(binding)
+	if !ok {
+		return "invalid"
+	}
+	if IsSystemReserved(mods, key) {
+		return "reserved"
+	}
+	return ""
+}
+
 // RegisterDefaults registers the default hotkeys for OneSnap
 func (m *HotkeyManager) RegisterDefaults() error {
 	// Print Screen - Fullscreen capture

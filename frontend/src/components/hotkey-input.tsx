@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Tooltip } from './tooltip';
 import { useT } from '../i18n';
+import { ValidateHotkeyBinding } from '../../wailsjs/go/main/App';
 
 interface HotkeyInputProps {
   value: string;
@@ -46,7 +47,36 @@ export function HotkeyInput({ value, onChange, label, disabled = false }: Hotkey
   const t = useT();
   const [isRecording, setIsRecording] = useState(false);
   const [currentKeys, setCurrentKeys] = useState<string[]>([]);
+  // Store the machine-readable validation code ("reserved" / "invalid") and
+  // translate at render time, so the effect only depends on `value`.
+  const [conflictCode, setConflictCode] = useState<string | null>(null);
   const inputRef = useRef<HTMLButtonElement>(null);
+  const validationRequest = useRef(0);
+
+  // Validate the current value against system-reserved shortcuts and clear
+  // any stale conflict message when the value changes through presets.
+  useEffect(() => {
+    let cancelled = false;
+    const request = ++validationRequest.current;
+    ValidateHotkeyBinding(value)
+      .then((code) => {
+        if (cancelled || request !== validationRequest.current) return;
+        setConflictCode(code === 'reserved' || code === 'invalid' ? code : null);
+      })
+      .catch(() => {
+        if (!cancelled && request === validationRequest.current) setConflictCode(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [value]);
+
+  const conflict =
+    conflictCode === 'reserved'
+      ? t('hotkey.conflict.reserved')
+      : conflictCode === 'invalid'
+        ? t('hotkey.conflict.invalid')
+        : null;
 
   // Format hotkey for display
   const formatHotkey = (hotkey: string): string => {
@@ -89,7 +119,7 @@ export function HotkeyInput({ value, onChange, label, disabled = false }: Hotkey
     setCurrentKeys(parts);
   }, [isRecording]);
 
-  const handleKeyUp = useCallback((e: KeyboardEvent) => {
+  const handleKeyUp = useCallback(async (e: KeyboardEvent) => {
     if (!isRecording) return;
 
     e.preventDefault();
@@ -101,13 +131,29 @@ export function HotkeyInput({ value, onChange, label, disabled = false }: Hotkey
       // Check if last item is not a modifier
       if (!['Ctrl', 'Alt', 'Shift', 'Win'].includes(lastKey)) {
         const hotkeyStr = currentKeys.join('+');
+        const request = ++validationRequest.current;
+        setConflictCode(null);
+        let code: string;
+        try {
+          code = await ValidateHotkeyBinding(hotkeyStr);
+        } catch {
+          code = 'invalid';
+        }
+        if (request !== validationRequest.current) return;
+        if (code) {
+          setConflictCode(code);
+          setIsRecording(false);
+          setCurrentKeys([]);
+          inputRef.current?.blur();
+          return;
+        }
         onChange(hotkeyStr);
         setIsRecording(false);
         setCurrentKeys([]);
         inputRef.current?.blur();
       }
     }
-  }, [isRecording, currentKeys, onChange]);
+  }, [isRecording, currentKeys, onChange, t]);
 
   useEffect(() => {
     if (isRecording) {
@@ -192,6 +238,11 @@ export function HotkeyInput({ value, onChange, label, disabled = false }: Hotkey
           ))}
         </div>
       </div>
+      {conflict && (
+        <p className="mt-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2" role="alert">
+          {conflict}
+        </p>
+      )}
     </div>
   );
 }

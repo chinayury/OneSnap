@@ -28,6 +28,8 @@ import {
   SaveEditorConfig,
   OpenImage,
   GetClipboardImage,
+  CopyImageToClipboard,
+  InvalidateClipboardWrite,
   CheckForUpdate,
   GetSkippedVersion,
   OpenInEditor,
@@ -425,9 +427,10 @@ function App() {
     };
   }, []);
 
-  const replaceEditorImage = useCallback((image: CaptureResult | null, savedPath: string | null = null) => {
+  const replaceEditorImage = useCallback(async (image: CaptureResult | null, savedPath: string | null = null) => {
     editorImageGeneration.current++;
     cancelAutoCopy();
+    try { await InvalidateClipboardWrite(); } catch { /* backend may be unavailable */ }
     setScreenshot(image);
     resetAnnotations([]);
     setSelectedAnnotationId(null);
@@ -823,9 +826,11 @@ function App() {
   }, [selectedAnnotationId]);
 
   // Crop handlers - snapshot-based workflow
-  const handleCropToolSelect = useCallback(() => {
+  const handleCropToolSelect = useCallback(async () => {
     if (cropMode) return;
+    editorImageGeneration.current++;
     cancelAutoCopy();
+    try { await InvalidateClipboardWrite(); } catch { /* backend may be unavailable */ }
     setActiveTool('crop');
     setCropMode(true);
     setCropArea(cropState.lastCropArea);
@@ -836,7 +841,7 @@ function App() {
   }, []);
 
   // Apply crop by capturing the crop region as a new image
-  const handleCropApply = useCallback(() => {
+  const handleCropApply = useCallback(async () => {
     if (!cropArea || !screenshot || !screenshotReady) return;
 
     const stage = stageRef.current;
@@ -929,6 +934,8 @@ function App() {
     });
 
     // Set cropped image as current screenshot
+    editorImageGeneration.current++;
+    try { await InvalidateClipboardWrite(); } catch { /* backend may be unavailable */ }
     setScreenshot(croppedImage);
     // Reset annotations with new positions (clears undo history since canvas context changed)
     resetAnnotations(adjustedAnnotations);
@@ -939,7 +946,9 @@ function App() {
     setActiveTool('select');
   }, [cropArea, screenshot, screenshotReady, canvasAnnotations, cropState.originalImage, resetAnnotations]);
 
-  const handleCropCancel = useCallback(() => {
+  const handleCropCancel = useCallback(async () => {
+    editorImageGeneration.current++;
+    try { await InvalidateClipboardWrite(); } catch { /* backend may be unavailable */ }
     setCropMode(false);
     setCropArea(null);
     setIsDrawingCrop(false);
@@ -956,7 +965,9 @@ function App() {
   }, [cropArea]);
 
   // Reset crop - restore original image
-  const handleCropReset = useCallback(() => {
+  const handleCropReset = useCallback(async () => {
+    editorImageGeneration.current++;
+    try { await InvalidateClipboardWrite(); } catch { /* backend may be unavailable */ }
     if (cropState.originalImage) {
       setScreenshot(cropState.originalImage);
       // Reset annotations to original (clears undo history since canvas context changed)
@@ -1281,9 +1292,20 @@ function App() {
 
       if (!blob || signal?.aborted) return false;
 
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': blob }),
-      ]);
+      // Convert the PNG blob to base64 and hand it to the Go backend, which
+      // writes it to the Windows clipboard via Win32. This works even when
+      // the window does not have focus (e.g. right after a global hotkey
+      // capture), unlike the WebView2 navigator.clipboard API.
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      if (signal?.aborted) return false;
+
+      const base64 = getBase64FromDataUrl(dataUrl);
+      await CopyImageToClipboard(base64);
       return true;
     } catch (error) {
       console.error('Failed to copy styled canvas:', error);

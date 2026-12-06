@@ -3,8 +3,11 @@ package screenshot
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"image"
+	"image/draw"
 	_ "image/gif"  // Register GIF decoder
 	_ "image/jpeg" // Register JPEG decoder
 	"image/png"
@@ -12,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -21,11 +25,15 @@ var (
 	user32Clip                     = windows.NewLazySystemDLL("user32.dll")
 	procOpenClipboard              = user32Clip.NewProc("OpenClipboard")
 	procCloseClipboard             = user32Clip.NewProc("CloseClipboard")
+	procEmptyClipboard             = user32Clip.NewProc("EmptyClipboard")
 	procGetClipboardData           = user32Clip.NewProc("GetClipboardData")
+	procSetClipboardData           = user32Clip.NewProc("SetClipboardData")
 	procIsClipboardFormatAvailable = user32Clip.NewProc("IsClipboardFormatAvailable")
 	procRegisterClipboardFormat    = user32Clip.NewProc("RegisterClipboardFormatW")
 
 	kernel32Clip     = windows.NewLazySystemDLL("kernel32.dll")
+	procGlobalAlloc  = kernel32Clip.NewProc("GlobalAlloc")
+	procGlobalFree   = kernel32Clip.NewProc("GlobalFree")
 	procGlobalLock   = kernel32Clip.NewProc("GlobalLock")
 	procGlobalUnlock = kernel32Clip.NewProc("GlobalUnlock")
 	procGlobalSize   = kernel32Clip.NewProc("GlobalSize")
@@ -40,6 +48,16 @@ const (
 	CF_DIB           = 8
 	CF_HDROP         = 15                // File list format (File Explorer copy)
 	maxClipboardSize = 100 * 1024 * 1024 // 100MB max to prevent DoS
+)
+
+const (
+	// GlobalAlloc flags
+	GMEM_MOVEABLE = 0x0002
+	GMEM_ZEROINIT = 0x0040
+	// DIB compression values
+	BI_RGB = 0
+	// 32-bit DIB has no color table; the header is exactly BITMAPINFOHEADER.
+	noColorTable = 0
 )
 
 // Supported image extensions for file drop
@@ -392,4 +410,164 @@ func GetClipboardImage() (*CaptureResult, error) {
 		Height: height,
 		Data:   base64.StdEncoding.EncodeToString(buf.Bytes()),
 	}, nil
+}
+
+// setClipboardBytes puts raw bytes into the clipboard under the given Windows
+// clipboard format. The caller must have the clipboard open. On success the
+// clipboard owns the memory; the caller must not free it afterwards.
+func setClipboardBytes(formatID uintptr, data []byte) error {
+	// GlobalAlloc with GMEM_MOVEABLE | GMEM_ZEROINIT creates a movable memory
+	// handle; the clipboard takes ownership of it after SetClipboardData.
+	hMem, _, _ := procGlobalAlloc.Call(GMEM_MOVEABLE|GMEM_ZEROINIT, uintptr(len(data)))
+	if hMem == 0 {
+		return errors.New("GlobalAlloc failed")
+	}
+
+	ptr, _, _ := procGlobalLock.Call(hMem)
+	if ptr == 0 {
+		procGlobalFree.Call(hMem)
+		return errors.New("GlobalLock failed")
+	}
+
+	// Copy the data into the locked global memory (same style as the
+	// clipboard read path, avoiding unsafe.Slice vet warnings).
+	mem := unsafe.Pointer(ptr)
+	for i := 0; i < len(data); i++ {
+		*(*byte)(unsafe.Add(mem, i)) = data[i]
+	}
+	procGlobalUnlock.Call(hMem)
+
+	ret, _, _ := procSetClipboardData.Call(formatID, hMem)
+	if ret == 0 {
+		// Clipboard did not take ownership; free the memory ourselves.
+		procGlobalFree.Call(hMem)
+		return errors.New("SetClipboardData failed")
+	}
+	return nil
+}
+
+// dibEncode converts an RGBA image to a 32-bit bottom-up DIB
+// (BITMAPINFOHEADER + BGRA pixel data) for CF_DIB clipboard usage.
+func dibEncode(img *image.RGBA) ([]byte, error) {
+	bounds := img.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil, errors.New("invalid image dimensions")
+	}
+
+	rowSize := (width*4 + 3) &^ 3 // 4-byte aligned stride
+	pixelBytes := rowSize * height
+
+	dib := make([]byte, 40+pixelBytes) // BITMAPINFOHEADER is 40 bytes
+
+	// BITMAPINFOHEADER fields (all little-endian)
+	binary.LittleEndian.PutUint32(dib[0:4], 40)                   // biSize
+	binary.LittleEndian.PutUint32(dib[4:8], uint32(width))        // biWidth
+	binary.LittleEndian.PutUint32(dib[8:12], uint32(height))      // biHeight (positive = bottom-up)
+	binary.LittleEndian.PutUint16(dib[12:14], 1)                  // biPlanes
+	binary.LittleEndian.PutUint16(dib[14:16], 32)                 // biBitCount
+	binary.LittleEndian.PutUint32(dib[16:20], BI_RGB)             // biCompression
+	binary.LittleEndian.PutUint32(dib[20:24], uint32(pixelBytes)) // biSizeImage
+
+	pixels := dib[40:]
+	for y := 0; y < height; y++ {
+		dstRow := (height - 1 - y) * rowSize // bottom-up: row 0 at bottom
+		srcRow := y * width * 4
+		for x := 0; x < width; x++ {
+			// RGBA -> BGRA
+			pixels[dstRow+x*4+0] = img.Pix[srcRow+x*4+2]
+			pixels[dstRow+x*4+1] = img.Pix[srcRow+x*4+1]
+			pixels[dstRow+x*4+2] = img.Pix[srcRow+x*4+0]
+			pixels[dstRow+x*4+3] = img.Pix[srcRow+x*4+3]
+		}
+	}
+
+	return dib, nil
+}
+
+// ErrClipboardCancelled indicates that the editor image changed before the
+// pending clipboard write could become visible.
+var ErrClipboardCancelled = errors.New("clipboard: superseded by a newer image")
+
+// WritePngToClipboard places the image into the clipboard using the widest
+// range of formats: the DIB variant (CF_DIB) that classic apps such as
+// mspaint / Word / QQ accept, and the raw "PNG" custom format that browsers
+// and modern editors prefer. PNG bytes are also decoded and re-encoded to
+// guarantee a valid image.
+func WritePngToClipboard(pngBytes []byte) error {
+	return WritePngToClipboardForGeneration(pngBytes, 0, nil)
+}
+
+// WritePngToClipboardForGeneration also checks the editor image generation
+// before and after waiting for the clipboard, so a stale auto-copy cannot
+// overwrite a newer image after the user clears, crops or replaces it.
+func WritePngToClipboardForGeneration(pngBytes []byte, generation uint64, currentGeneration func() uint64) error {
+	if currentGeneration != nil && currentGeneration() != generation {
+		return ErrClipboardCancelled
+	}
+	img, err := png.Decode(bytes.NewReader(pngBytes))
+	if err != nil {
+		return fmt.Errorf("clipboard: decode PNG: %w", err)
+	}
+
+	// Normalize to RGBA for consistent DIB encoding.
+	rgba := image.NewRGBA(img.Bounds())
+	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
+
+	// Lock the OS thread: OpenClipboard/CloseClipboard must run on one
+	// thread, and GlobalAlloc/SetClipboardData are thread-safe only when
+	// paired like this.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if currentGeneration != nil && currentGeneration() != generation {
+			return ErrClipboardCancelled
+		}
+		ret, _, _ := procOpenClipboard.Call(0)
+		if ret != 0 {
+			break
+		}
+		// Another process is holding the clipboard; typically transient.
+		// Wait and retry instead of failing the paste immediately.
+		if time.Now().After(deadline) {
+			return errors.New("clipboard: timed out waiting to open clipboard")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	defer procCloseClipboard.Call()
+
+	// The image may have changed while OpenClipboard was waiting for another
+	// process. Do not clear or replace the clipboard with the stale image.
+	if currentGeneration != nil && currentGeneration() != generation {
+		return ErrClipboardCancelled
+	}
+
+	// EmptyClipboard clears previous content and transfers ownership of any
+	// existing global memory objects to this process.
+	if ret, _, _ := procEmptyClipboard.Call(); ret == 0 {
+		return errors.New("clipboard: EmptyClipboard failed")
+	}
+
+	dib, err := dibEncode(rgba)
+	if err != nil {
+		return fmt.Errorf("clipboard: encode DIB: %w", err)
+	}
+	if err := setClipboardBytes(CF_DIB, dib); err != nil {
+		return fmt.Errorf("clipboard: set CF_DIB: %w", err)
+	}
+
+	// Put PNG bytes under the "PNG" registered format for newer apps.
+	cfPNG := getPNGClipboardFormat()
+	if cfPNG != 0 {
+		// Re-encode the decoded image so the PNG bytes always match the
+		// image (e.g. after FIF/bit depth normalization).
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, rgba); err == nil {
+			_ = setClipboardBytes(cfPNG, buf.Bytes()) // Best-effort: DIB already set
+		}
+	}
+
+	return nil
 }

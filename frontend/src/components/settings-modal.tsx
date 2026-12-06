@@ -6,6 +6,7 @@ import {
   SaveConfig,
   SaveLanguage,
   SelectFolder,
+  ValidateHotkeyBinding,
 } from '../../wailsjs/go/main/App';
 import { config } from '../../wailsjs/go/models';
 import { X } from 'lucide-react';
@@ -152,6 +153,22 @@ export function SettingsModal({
     setError(null);
 
     try {
+      // Validate hotkeys up front so a reserved combination (e.g. Ctrl+V)
+      // is rejected with a clear message instead of a generic save error.
+      for (const binding of [localConfig.hotkeys.fullscreen, localConfig.hotkeys.region, localConfig.hotkeys.window]) {
+        const code = await ValidateHotkeyBinding(binding);
+        if (code === 'reserved') {
+          setError(t('hotkey.conflict.reserved'));
+          setIsSaving(false);
+          return;
+        }
+        if (code === 'invalid') {
+          setError(t('hotkey.conflict.invalid'));
+          setIsSaving(false);
+          return;
+        }
+      }
+
       // Convert LocalConfig to config.Config for the backend
       const cfg = new config.Config({
         hotkeys: new config.HotkeyConfig(localConfig.hotkeys),

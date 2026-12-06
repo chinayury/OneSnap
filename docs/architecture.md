@@ -64,6 +64,12 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 [Greenshot 的更新检查](https://github.com/greenshot/greenshot/blob/6d00b7a1a6a9289778db7ffb3c5f9bc6510fad09/src/Greenshot/Settings/ViewModels/SettingsViewModel.Updates.cs#L107-L149)会阻止并发检查，并根据结果显示提示。OneSnap 将这一做法用于保存跳过设置。写入期间，弹窗暂时禁用重复提交和关闭操作。写入成功后弹窗关闭。若写入失败，原设置仍生效，用户可按提示重试，或选择“稍后”关闭本次提醒。
 
+自动更新不再跳转浏览器下载：点击“下载并更新”后，Go 后端读取 GitHub Release 附件的 `sha256` 摘要，使用可取消且带有连接、响应头和空闲超时的 HTTP 客户端下载 `OneSnap-<版本>-Windows-x64.zip`。摘要校验通过后才解压，并验证新文件是 Windows x64 PE32+ 程序。前端显示下载进度，可以取消；取消或超时后会清理 `.part` 文件并恢复按钮状态。
+
+准备完成后，后端保存一次性更新令牌，前端只把令牌传回 `RestartForUpdate`，不能指定任意脚本路径。后端用 `-EncodedCommand` 启动固定的 PowerShell 更新逻辑，暂存文件通过预检后写入 ready 文件；应用确认 ready 后才退出当前进程。替换时先验证暂存 exe 的 SHA-256，再用 `File.Replace` 原子替换并保留旧版备份；新程序启动 8 秒后仍存活才清理备份。启动失败、暂存文件消失或替换失败都会恢复旧版并打开 GitHub 手动下载页。受保护目录需要 UAC 时，提权分支同样使用固定编码命令并重新校验摘要，不再从用户可写目录读取脚本文件。
+
+全局热键不允许注册系统保留组合（如 Ctrl+V 粘贴、Ctrl+C 复制、Ctrl+S 保存、Win+V 剪贴板历史、Shift+Insert 粘贴、Alt+F4 等）。裸键默认只允许功能键和 PrintScreen，其他裸键会拦截正常输入。设置弹窗录入时即提示冲突，后端保存与启动注册时二次校验并跳过，避免 OneSnap 抢占其他程序的常用快捷键。旧配置中已保存的保留组合在启动时不会注册。
+
 ### 截图后动作的取舍
 
 [WinShot](https://github.com/mrgoonie/winshot) 的标注和导出流程已由编辑器覆盖。托盘沿用其显示版本号的做法，直接展示构建时注入的版本字符串。[Flameshot](https://github.com/flameshot-org/flameshot) 支持直接保存和复制，OneSnap 的静默保存和编辑器导出共用保存逻辑，两处均需保留同名旧图。[ShareX](https://github.com/ShareX/ShareX) 支持上传到外部服务，OneSnap 的快速保存保持本地写盘，无需配置账户。
@@ -78,7 +84,9 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 裁剪预览可显示裁剪前的原图与选区遮罩。工具栏及快捷键在预览期间暂停复制图片、快速保存和另存为；进入预览也会取消尚在等待画布渲染的截图自动复制。编辑器在当前截图节点加载后允许应用裁剪；应用或取消后，也会等对应截图节点就绪才恢复导出。图库与已保存文件的复制路径仍可使用。[Greenshot 裁剪说明](https://getgreenshot.org/help/#cropping-the-screenshot)同样要求先确认或取消选区。
 
-截图自动复制从读取设置到生成 PNG 共用一个取消信号。进入裁剪、清空编辑器或换图时，编辑器立即取消旧请求。编码结束后再检查一次信号，只有仍有效的截图才会写入剪贴板。[ShareX 对编辑和复制顺序的修复](https://github.com/ShareX/ShareX/pull/9155)
+截图自动复制从读取设置到生成 PNG 共用一个取消信号。进入裁剪、清空编辑器或换图时，编辑器立即取消旧请求，并调用后端 `InvalidateClipboardWrite` 递增后端代次。编码结束后再检查一次信号，只有仍有效的截图才会写入剪贴板。Go 后端在等待以及取得剪贴板后再次核对代次，避免旧请求在等待期间覆盖新图片。[ShareX 对编辑和复制顺序的修复](https://github.com/ShareX/ShareX/pull/9155)
+
+复制到剪贴板由前端把画布 PNG 交给 Go 后端，后端用 Win32 `OpenClipboard`/`SetClipboardData` 同时写入 `CF_DIB` 和 `PNG` 自定义格式，遇到其他进程短暂占用剪贴板时等待重试。每次复制由后端分配代次，图片变化时调用 `InvalidateClipboardWrite` 使旧请求失效。全局热键触发截图后窗口可能没有焦点，浏览器 `navigator.clipboard.write` 在这种场景可能被 WebView2 拒绝或静默失败，因此写入必须走后端。之后在微信、Word 等程序按 Ctrl+V 即可粘贴。
 
 取消另存为时，后端返回取消标志，状态栏恢复显示图片尺寸。文件写入失败时仍显示错误。快速保存完成后，编辑器先核对图片代次，再复制路径。若用户已换图或清空编辑器，原文件照常保存，当前剪贴板和状态栏由新操作管理。[ksnip 取消保存的处理](https://github.com/ksnip/ksnip/blob/master/src/gui/operations/SaveOperation.cpp#L59-L99) · [Spectacle 导出后复制路径](https://github.com/KDE/spectacle/blob/master/src/ExportManager.cpp#L779-L825)
 

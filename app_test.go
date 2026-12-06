@@ -5,6 +5,25 @@ import (
 	"testing"
 )
 
+func TestInvalidateClipboardWriteAdvancesGeneration(t *testing.T) {
+	app := NewApp()
+	initial := app.clipboardGeneration.Load()
+	app.InvalidateClipboardWrite()
+	if got := app.clipboardGeneration.Load(); got != initial+1 {
+		t.Fatalf("clipboard generation = %d, want %d", got, initial+1)
+	}
+}
+
+func TestRestartForUpdateRejectsInvalidToken(t *testing.T) {
+	app := NewApp()
+	if err := app.RestartForUpdate("not-a-real-token"); err == nil {
+		t.Fatal("expected invalid update token to be rejected")
+	}
+	if app.restarting.Load() {
+		t.Fatal("restarting flag must reset after rejecting an invalid token")
+	}
+}
+
 // TestAppInitialization verifies App struct is created properly
 func TestAppInitialization(t *testing.T) {
 	app := NewApp()

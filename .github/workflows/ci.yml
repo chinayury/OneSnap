@@ -45,6 +45,13 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Integration tests
+        env:
+          ONESNAP_CLIPBOARD_TEST: '1'
+          ONESNAP_UPDATE_SCRIPT_TEST: '1'
+        run: |
+          go test -count=1 -run '^(TestWritePngToClipboardRoundTrip|TestApplyCommandReplacesAndRestarts|TestApplyCommandRollsBackFailedStart|TestApplyCommandKeepsOldAppWhenStagedFileDisappears)$' -v ./internal/screenshot ./internal/updater
+
       - name: Full Wails build
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1

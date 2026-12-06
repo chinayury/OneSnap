@@ -368,6 +368,7 @@ export namespace updater {
 	    latestVersion: string;
 	    releaseUrl: string;
 	    downloadUrl: string;
+	    downloadDigest: string;
 	    releaseNotes: string;
 	    publishedAt: string;
 	
@@ -382,6 +383,7 @@ export namespace updater {
 	        this.latestVersion = source["latestVersion"];
 	        this.releaseUrl = source["releaseUrl"];
 	        this.downloadUrl = source["downloadUrl"];
+	        this.downloadDigest = source["downloadDigest"];
 	        this.releaseNotes = source["releaseNotes"];
 	        this.publishedAt = source["publishedAt"];
 	    }

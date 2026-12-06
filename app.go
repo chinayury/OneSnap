@@ -11,11 +11,13 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -50,6 +52,17 @@ type App struct {
 	preCaptureY      int  // Window Y position before capture
 	isCapturing      bool // Flag to prevent resize events during capture
 	isWindowHidden   bool // Track window visibility state
+
+	// Update flow state
+	updatingMu       sync.Mutex
+	updateInProgress bool
+	updateCancel     context.CancelFunc
+	preparedUpdateMu sync.Mutex
+	preparedUpdate   *updater.PreparedUpdate
+	restarting       atomic.Bool // True while an update restart is in flight
+
+	// Invalidates clipboard writes that are still waiting for the OS clipboard.
+	clipboardGeneration atomic.Uint64
 }
 
 // NewApp creates a new App application struct
@@ -331,6 +344,11 @@ func (a *App) MinimizeToTray() {
 // OnBeforeClose is called when the window close button is clicked
 // Returns true to prevent the default close behavior (if close-to-tray is enabled)
 func (a *App) OnBeforeClose(ctx context.Context) bool {
+	// During an update restart we must exit completely; the apply script
+	// waits for this process to end before replacing the exe.
+	if a.restarting.Load() {
+		return false
+	}
 	if cfg := a.config.Load(); cfg != nil && cfg.Startup.CloseToTray {
 		// Hide window instead of closing
 		runtime.WindowHide(ctx)
@@ -687,6 +705,14 @@ func (a *App) GetHotkeyConfig() HotkeyConfig {
 	return HotkeyConfig(a.config.Load().Hotkeys)
 }
 
+// ValidateHotkeyBinding returns "" when the hotkey string is safe to register
+// globally, or a machine-readable code ("invalid" / "reserved") when it
+// cannot be parsed or would hijack a Windows/system shortcut such as
+// Ctrl+V (paste). The frontend maps the codes to localized messages.
+func (a *App) ValidateHotkeyBinding(binding string) string {
+	return hotkeys.ValidateHotkeyBinding(binding)
+}
+
 // GetConfig returns the current application configuration
 func (a *App) GetConfig() *config.Config {
 	cfg := a.config.Load()
@@ -723,6 +749,17 @@ func (a *App) saveConfigLocked(pending *config.Config) error {
 func (a *App) SaveConfig(cfg *config.Config) error {
 	if cfg == nil {
 		return nil
+	}
+
+	// Refuse system-reserved hotkeys (e.g. Ctrl+V paste) so the app never
+	// hijacks shortcuts other programs rely on.
+	for _, binding := range []string{cfg.Hotkeys.Fullscreen, cfg.Hotkeys.Region, cfg.Hotkeys.Window} {
+		if code := hotkeys.ValidateHotkeyBinding(binding); code != "" {
+			if code == "reserved" {
+				return errors.New("reserved hotkey: that combination is used by Windows or other apps (e.g. Ctrl+V to paste)")
+			}
+			return errors.New("invalid hotkey: could not parse \"" + binding + "\"")
+		}
 	}
 
 	a.configWriteMu.Lock()
@@ -792,18 +829,20 @@ func (a *App) SelectFolder() (string, error) {
 // registerHotkeysFromConfig registers hotkeys based on current config
 func (a *App) registerHotkeysFromConfig() {
 	bindings := a.config.Load().Hotkeys
-	// Parse and register fullscreen hotkey
-	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Fullscreen); ok {
+	// Parse and register fullscreen hotkey. System-reserved combinations
+	// (e.g. Ctrl+V paste) are skipped so a previously saved config cannot
+	// hijack shortcuts other apps need.
+	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Fullscreen); ok && !hotkeys.IsSystemReserved(mods, key) {
 		a.hotkeyManager.Register(hotkeys.HotkeyFullscreen, mods, key)
 	}
 
 	// Parse and register region hotkey
-	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Region); ok {
+	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Region); ok && !hotkeys.IsSystemReserved(mods, key) {
 		a.hotkeyManager.Register(hotkeys.HotkeyRegion, mods, key)
 	}
 
 	// Parse and register window hotkey
-	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Window); ok {
+	if mods, key, ok := hotkeys.ParseHotkeyString(bindings.Window); ok && !hotkeys.IsSystemReserved(mods, key) {
 		a.hotkeyManager.Register(hotkeys.HotkeyWindow, mods, key)
 	}
 }
@@ -899,9 +938,160 @@ func (a *App) GetClipboardImage() (*screenshot.CaptureResult, error) {
 	return screenshot.GetClipboardImage()
 }
 
+// CopyImageToClipboard writes a base64-encoded PNG image to the Windows
+// clipboard. Unlike the WebView2 navigator.clipboard API, this works even
+// when the window does not have focus (e.g. right after a global hotkey
+// capture), which is what makes Ctrl+V paste into other apps work.
+func (a *App) CopyImageToClipboard(imageBase64 string) error {
+	data, err := base64.StdEncoding.DecodeString(imageBase64)
+	if err != nil {
+		return fmt.Errorf("CopyImageToClipboard: invalid base64: %w", err)
+	}
+	generation := a.clipboardGeneration.Add(1)
+	return screenshot.WritePngToClipboardForGeneration(data, generation, a.clipboardGeneration.Load)
+}
+
+// InvalidateClipboardWrite cancels any clipboard write that is still waiting
+// for the OS clipboard after the editor image changes.
+func (a *App) InvalidateClipboardWrite() {
+	a.clipboardGeneration.Add(1)
+}
+
 // CheckForUpdate checks GitHub for a newer version
 func (a *App) CheckForUpdate(currentVersion string) (*updater.UpdateInfo, error) {
 	return updater.CheckForUpdate(currentVersion)
+}
+
+// DownloadUpdate downloads and validates the latest release package in the
+// background. Progress is emitted via "update:progress"; success emits a
+// one-time token via "update:staged". Failure emits "update:failed" or
+// "update:cancelled" and always releases the in-progress guard.
+func (a *App) DownloadUpdate(info *updater.UpdateInfo) error {
+	if info == nil || info.DownloadURL == "" {
+		return errors.New("no valid download URL")
+	}
+	if info.DownloadDigest == "" {
+		return errors.New("update package has no SHA-256 digest")
+	}
+
+	a.updatingMu.Lock()
+	if a.updateInProgress {
+		a.updatingMu.Unlock()
+		return errors.New("an update is already in progress")
+	}
+	a.updateInProgress = true
+	a.preparedUpdateMu.Lock()
+	a.preparedUpdate = nil
+	a.preparedUpdateMu.Unlock()
+	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Minute)
+	a.updateCancel = cancel
+	a.updatingMu.Unlock()
+
+	go func() {
+		currentExe, err := os.Executable()
+		var prep *updater.PreparedUpdate
+		if err != nil {
+			err = fmt.Errorf("unable to locate the running executable: %w", err)
+		} else {
+			prep, err = updater.PrepareUpdate(ctx, os.Getpid(), currentExe, info, func(downloaded, total int64) {
+				runtime.EventsEmit(a.ctx, "update:progress", map[string]int64{"downloaded": downloaded, "total": total})
+			})
+			if err == nil && ctx.Err() != nil {
+				os.Remove(prep.StagedExe)
+				err = ctx.Err()
+			}
+			if err == nil {
+				a.preparedUpdateMu.Lock()
+				a.preparedUpdate = prep
+				a.preparedUpdateMu.Unlock()
+			}
+		}
+
+		a.updatingMu.Lock()
+		a.updateCancel = nil
+		a.updateInProgress = false
+		a.updatingMu.Unlock()
+		cancel()
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				runtime.EventsEmit(a.ctx, "update:cancelled", nil)
+			} else {
+				runtime.EventsEmit(a.ctx, "update:failed", err.Error())
+			}
+			return
+		}
+		runtime.EventsEmit(a.ctx, "update:staged", prep.Token)
+	}()
+
+	return nil
+}
+
+// CancelUpdate cancels an in-flight download. The backend emits
+// "update:cancelled" after the partial file and in-progress state are cleaned.
+func (a *App) CancelUpdate() {
+	a.updatingMu.Lock()
+	cancel := a.updateCancel
+	a.updatingMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// RestartForUpdate accepts only the one-time token returned by the backend
+// after a validated package was staged. It starts a fixed encoded PowerShell
+// command, waits for its ready handshake, and only then quits the app.
+func (a *App) RestartForUpdate(token string) error {
+	if token == "" {
+		return errors.New("missing update token")
+	}
+	if !a.restarting.CompareAndSwap(false, true) {
+		return errors.New("an update restart is already in progress")
+	}
+
+	a.preparedUpdateMu.Lock()
+	prep := a.preparedUpdate
+	if prep == nil || prep.Token != token {
+		a.preparedUpdateMu.Unlock()
+		a.restarting.Store(false)
+		return errors.New("invalid or expired update token")
+	}
+	a.preparedUpdate = nil
+	a.preparedUpdateMu.Unlock()
+
+	command, err := updater.BuildApplyCommand(prep, os.Getpid())
+	if err != nil {
+		a.restarting.Store(false)
+		return err
+	}
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", command)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if err := cmd.Start(); err != nil {
+		a.restarting.Store(false)
+		return fmt.Errorf("failed to start update command: %w", err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	readyPath := filepath.Join(prep.UpdateRoot, "apply-ready-"+prep.Token+".txt")
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(readyPath); err == nil {
+			go func() {
+				time.Sleep(500 * time.Millisecond)
+				runtime.Quit(a.ctx)
+			}()
+			return nil
+		}
+		select {
+		case err := <-done:
+			a.restarting.Store(false)
+			return fmt.Errorf("update command exited before ready: %w", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	_ = cmd.Process.Kill()
+	a.restarting.Store(false)
+	return errors.New("update command did not become ready")
 }
 
 // OpenURL opens a URL in the default browser
