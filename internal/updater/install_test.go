@@ -202,7 +202,7 @@ func TestBuildApplyCommand(t *testing.T) {
 		"apply-ready-",
 		"[System.IO.File]::Replace",
 		"onesnap-backup",
-		"Get-FileHash",
+		"Get-FileSha256",
 		"Start-Sleep -Seconds 8",
 		"Restore-Backup",
 		"-Verb RunAs",
@@ -211,6 +211,9 @@ func TestBuildApplyCommand(t *testing.T) {
 		if !strings.Contains(script, want) {
 			t.Errorf("command missing %q", want)
 		}
+	}
+	if strings.Contains(script, "Get-FileHash") {
+		t.Error("command must not depend on the Get-FileHash module")
 	}
 	if strings.Contains(script, "-File ") {
 		t.Error("command must not execute a user-writable script file")
@@ -233,6 +236,15 @@ func TestRestoreBackupWhenCurrentMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	helperStart := strings.Index(full, "function Get-FileSha256")
+	if helperStart < 0 {
+		t.Fatal("Get-FileSha256 function not found")
+	}
+	helperEnd := strings.Index(full[helperStart:], "function Test-StagedHash")
+	if helperEnd < 0 {
+		t.Fatal("Test-StagedHash marker not found")
+	}
+	helper := full[helperStart : helperStart+helperEnd]
 	start := strings.Index(full, "function Restore-Backup")
 	if start < 0 {
 		t.Fatal("Restore-Backup function not found")
@@ -246,7 +258,7 @@ func TestRestoreBackupWhenCurrentMissing(t *testing.T) {
 		"$backup = '" + strings.ReplaceAll(backup, "'", "''") + "'\n" +
 		"$failed = $current + '.onesnap-failed'\n" +
 		"$originalHash = '" + sha256Hex([]byte("OLD-VERSION")) + "'\n" +
-		function + "\nif (-not (Restore-Backup)) { Write-Output $script:restoreError; exit 1 }\n"
+		helper + function + "\nif (-not (Restore-Backup)) { Write-Output $script:restoreError; exit 1 }\n"
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShell(script))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("Restore-Backup failed: %v\n%s", err, out)

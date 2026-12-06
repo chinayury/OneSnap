@@ -312,6 +312,13 @@ func BuildApplyCommand(prep *PreparedUpdate, pid int) (string, error) {
 	}
 
 	elevated := `$ErrorActionPreference = 'Stop'
+function Get-FileSha256([string]$path) {
+  $stream = [System.IO.File]::OpenRead($path)
+  try {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return [System.BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+  } finally { $stream.Dispose() }
+}
 $current = '{currentExe}'
 $new = '{newExe}'
 $expected = '{sha256}'
@@ -319,7 +326,7 @@ $backup = $current + '.onesnap-backup'
 $temp = $current + '.onesnap-new-' + [guid]::NewGuid().ToString('N')
 try {
     Copy-Item -LiteralPath $new -Destination $temp -ErrorAction Stop
-    if ((Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'staged executable hash mismatch' }
+    if ((Get-FileSha256 $temp) -ne $expected) { throw 'staged executable hash mismatch' }
     [System.IO.File]::Replace($temp, $current, $backup, $true)
   exit 0
 } catch {
@@ -345,9 +352,16 @@ $elevatedCommand = '{elevatedCommand}'
 function Write-Result([string]$status) {
   try { [System.IO.File]::WriteAllText($result, $status) } catch {}
 }
+function Get-FileSha256([string]$path) {
+  $stream = [System.IO.File]::OpenRead($path)
+  try {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return [System.BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+  } finally { $stream.Dispose() }
+}
 function Test-StagedHash([string]$path) {
   if (-not (Test-Path -LiteralPath $path)) { return $false }
-  return ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expectedHash)
+  return ((Get-FileSha256 $path) -eq $expectedHash)
 }
 function Start-App([string]$path) {
   try { return Start-Process -FilePath $path -WorkingDirectory (Split-Path -Parent $path) -PassThru -ErrorAction Stop } catch { return $null }
@@ -364,7 +378,7 @@ function Restore-Backup {
       Move-Item -LiteralPath $current -Destination $failed -Force -ErrorAction Stop
     }
     [System.IO.File]::Move($backup, $current)
-    if ($originalHash -ne '' -and (Get-FileHash -LiteralPath $current -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash.ToLowerInvariant()) { $script:restoreError = 'restored hash mismatch'; return $false }
+    if ($originalHash -ne '' -and (Get-FileSha256 $current) -ne $originalHash.ToLowerInvariant()) { $script:restoreError = 'restored hash mismatch'; return $false }
     return $true
   } catch { $script:restoreError = $_.Exception.Message; return $false }
 }
@@ -383,7 +397,7 @@ function Apply-Replacement {
 
 if (-not (Test-StagedHash $new)) { exit 3 }
 if (-not (Test-Path -LiteralPath $current)) { exit 3 }
-$originalHash = (Get-FileHash -LiteralPath $current -Algorithm SHA256).Hash.ToLowerInvariant()
+$originalHash = Get-FileSha256 $current
 try { [System.IO.File]::WriteAllText($ready, 'ready') } catch { exit 2 }
 for ($i = 0; $i -lt 60; $i++) {
   if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }
