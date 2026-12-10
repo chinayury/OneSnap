@@ -1,9 +1,65 @@
 package main
 
 import (
+	"errors"
 	"onesnap/internal/config"
 	"testing"
 )
+
+func TestLibraryScanRejectsStaleRequest(t *testing.T) {
+	app := NewApp()
+	app.libraryScanLatestID = 2
+	if _, err := app.GetLibraryImages(1); !errors.Is(err, errStaleLibraryScan) {
+		t.Fatalf("expected stale scan error, got %v", err)
+	}
+}
+
+func TestCancelLibraryScanIgnoresStaleRequest(t *testing.T) {
+	app := NewApp()
+	app.libraryScanLatestID = 2
+	app.libraryScanActiveID = 2
+	cancelled := false
+	app.libraryScanCancel = func() { cancelled = true }
+	app.CancelLibraryScan(1)
+	if cancelled || app.libraryScanActiveID != 2 || app.libraryScanCancel == nil {
+		t.Fatal("stale cancellation affected the active scan")
+	}
+}
+
+func TestCancelLibraryScanMatchingRequest(t *testing.T) {
+	app := NewApp()
+	app.libraryScanLatestID = 2
+	app.libraryScanActiveID = 2
+	cancelled := false
+	app.libraryScanCancel = func() { cancelled = true }
+	app.CancelLibraryScan(2)
+	if !cancelled || app.libraryScanActiveID != 0 || app.libraryScanCancel != nil {
+		t.Fatal("matching cancellation did not clear the active scan")
+	}
+}
+
+func TestCancelLibraryScanBeforeSameRequest(t *testing.T) {
+	app := NewApp()
+	app.CancelLibraryScan(1)
+	if _, err := app.GetLibraryImages(1); !errors.Is(err, errStaleLibraryScan) {
+		t.Fatalf("cancelled request started later: %v", err)
+	}
+}
+
+func TestCancelLibraryScanFutureRequestBlocksOlderScan(t *testing.T) {
+	app := NewApp()
+	app.libraryScanLatestID = 2
+	app.libraryScanActiveID = 1
+	cancelled := false
+	app.libraryScanCancel = func() { cancelled = true }
+	app.CancelLibraryScan(3)
+	if !cancelled || app.libraryScanLatestID != 3 || app.libraryScanActiveID != 0 {
+		t.Fatal("future cancellation did not supersede the older scan")
+	}
+	if _, err := app.GetLibraryImages(2); !errors.Is(err, errStaleLibraryScan) {
+		t.Fatalf("older scan started after newer cancellation: %v", err)
+	}
+}
 
 func TestInvalidateClipboardWriteAdvancesGeneration(t *testing.T) {
 	app := NewApp()

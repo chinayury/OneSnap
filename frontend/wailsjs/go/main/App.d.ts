@@ -7,6 +7,8 @@ import {main} from '../models';
 import {library} from '../models';
 import {windows} from '../models';
 
+export function CancelLibraryScan(arg1:number):Promise<void>;
+
 export function CancelUpdate():Promise<void>;
 
 export function CaptureDisplay(arg1:number):Promise<screenshot.CaptureResult>;
@@ -43,7 +45,7 @@ export function GetEditorConfig():Promise<config.EditorConfig>;
 
 export function GetHotkeyConfig():Promise<main.HotkeyConfig>;
 
-export function GetLibraryImages():Promise<Array<library.LibraryImage>>;
+export function GetLibraryImages(arg1:number):Promise<Array<library.LibraryImage>>;
 
 export function GetSkippedVersion():Promise<string>;
 
@@ -55,9 +57,9 @@ export function GetWindowList():Promise<Array<windows.WindowInfo>>;
 
 export function GetWindowListWithThumbnails():Promise<Array<windows.WindowInfoWithThumbnail>>;
 
-export function MinimizeToTray():Promise<void>;
-
 export function InvalidateClipboardWrite():Promise<void>;
+
+export function MinimizeToTray():Promise<void>;
 
 export function OpenImage():Promise<screenshot.CaptureResult>;
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { LibraryImage } from '../types';
-import { GetLibraryImages, DeleteScreenshot } from '../../wailsjs/go/main/App';
+import { GetLibraryImages, DeleteScreenshot, CancelLibraryScan } from '../../wailsjs/go/main/App';
 import { X, Camera, Edit, Trash2, RefreshCw, Image, Calendar } from 'lucide-react';
 import { Tooltip } from './tooltip';
 import { useT } from '../i18n';
@@ -31,7 +31,7 @@ export function LibraryWindow({ isOpen, onClose, onCapture, onEdit }: LibraryWin
     try {
       await pendingDelete.current?.catch(() => undefined);
       if (request !== loadSequence.current) return;
-      const list = await GetLibraryImages();
+      const list = await GetLibraryImages(request);
       if (request === loadSequence.current) {
         setImages(list ?? []);
       }
@@ -57,6 +57,8 @@ export function LibraryWindow({ isOpen, onClose, onCapture, onEdit }: LibraryWin
     const focusTimer = window.setTimeout(() => containerRef.current?.focus(), 100);
     return () => {
       loadSequence.current++;
+      const request = loadSequence.current;
+      void CancelLibraryScan(request).catch(() => undefined);
       window.clearTimeout(focusTimer);
     };
   }, [isOpen, loadImages]);

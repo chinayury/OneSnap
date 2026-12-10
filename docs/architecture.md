@@ -86,7 +86,7 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 截图自动复制从读取设置到生成 PNG 共用一个取消信号。进入裁剪、清空编辑器或换图时，编辑器立即取消旧请求，并调用后端 `InvalidateClipboardWrite` 递增后端代次。编码结束后再检查一次信号，只有仍有效的截图才会写入剪贴板。Go 后端在等待以及取得剪贴板后再次核对代次，避免旧请求在等待期间覆盖新图片。[ShareX 对编辑和复制顺序的修复](https://github.com/ShareX/ShareX/pull/9155)
 
-复制到剪贴板由前端把画布 PNG 交给 Go 后端，后端用 Win32 `OpenClipboard`/`SetClipboardData` 同时写入 `CF_DIB` 和 `PNG` 自定义格式，遇到其他进程短暂占用剪贴板时等待重试。每次复制由后端分配代次，图片变化时调用 `InvalidateClipboardWrite` 使旧请求失效。全局热键触发截图后窗口可能没有焦点，浏览器 `navigator.clipboard.write` 在这种场景可能被 WebView2 拒绝或静默失败，因此写入必须走后端。之后在微信、Word 等程序按 Ctrl+V 即可粘贴。
+复制到剪贴板由前端把画布 PNG 交给 Go 后端，后端先解码并生成 DIB，再等待并用 Win32 `OpenClipboard`/`SetClipboardData` 同时写入 `CF_DIB` 和已验证的原始 `PNG` 字节，避免占用剪贴板期间进行编码。遇到其他进程短暂占用剪贴板时等待重试。每次复制由后端分配代次，图片变化时调用 `InvalidateClipboardWrite` 使旧请求失效。全局热键触发截图后窗口可能没有焦点，浏览器 `navigator.clipboard.write` 在这种场景可能被 WebView2 拒绝或静默失败，因此写入必须走后端。之后在微信、Word 等程序按 Ctrl+V 即可粘贴。
 
 取消另存为时，后端返回取消标志，状态栏恢复显示图片尺寸。文件写入失败时仍显示错误。快速保存完成后，编辑器先核对图片代次，再复制路径。若用户已换图或清空编辑器，原文件照常保存，当前剪贴板和状态栏由新操作管理。[ksnip 取消保存的处理](https://github.com/ksnip/ksnip/blob/master/src/gui/operations/SaveOperation.cpp#L59-L99) · [Spectacle 导出后复制路径](https://github.com/KDE/spectacle/blob/master/src/ExportManager.cpp#L779-L825)
 
@@ -100,7 +100,7 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 
 ### 截图库的加载上限
 
-打开截图库时，OneSnap 先按文件修改时间从新到旧排序，再依次解码缩略图，最多显示 500 张。修改时间相同的图片按文件名排序。遇到损坏或无法读取的图片会继续向后查找，直到填满列表或扫描结束。[ShareX 的图库更新记录](https://getsharex.com/changelog-classic)也介绍了通过限制图片数量来缩短大型图库加载时间的做法。
+打开截图库时，OneSnap 先按文件修改时间从新到旧排序，再依次解码缩略图，最多显示 500 张。缩略图使用最多 4 个 worker 分批并行生成，结果仍按原顺序组装；修改时间相同的图片按文件名排序。遇到损坏或无法读取的图片会继续向后查找，直到填满列表或扫描结束。前端每次加载分配单调 requestID，后端只接受更新的请求；新扫描或关闭图库会取消旧扫描，旧任务不再继续调度后续批次，乱序返回的旧请求也不会覆盖当前图库。[ShareX 的图库更新记录](https://getsharex.com/changelog-classic)也介绍了通过限制图片数量来缩短大型图库加载时间的做法。
 
 截图库刷新期间暂停对当前图片的编辑和删除操作。关闭再打开图库时，以最后一次加载的结果为准。如果图库关闭时仍在删除图片，重新打开会等该请求结束再读取列表。ShareX 的历史记录也提供针对当前所选图片的编辑入口。 [ShareX 图片编辑器说明](https://getsharex.com/docs/image-editor)
 

@@ -2,11 +2,13 @@
 package library
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,6 +48,15 @@ var supportedExtensions = map[string]bool{
 // ScanFolder scans a directory for image files and returns a list of LibraryImage
 // sorted by modified date (newest first). Creates folder if it doesn't exist.
 func ScanFolder(folderPath string, opts ScanOptions) ([]LibraryImage, error) {
+	return ScanFolderContext(context.Background(), folderPath, opts)
+}
+
+// ScanFolderContext is ScanFolder with cancellation. A new scan can cancel an
+// older one so stale thumbnail work never blocks the latest library request.
+func ScanFolderContext(ctx context.Context, folderPath string, opts ScanOptions) ([]LibraryImage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if folderPath == "" {
 		return nil, fmt.Errorf("folder path is empty")
 	}
@@ -65,7 +76,6 @@ func ScanFolder(folderPath string, opts ScanOptions) ([]LibraryImage, error) {
 		return nil, fmt.Errorf("path is not a directory: %s", folderPath)
 	}
 
-	// Read directory entries
 	entries, err := os.ReadDir(folderPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read directory: %w", err)
@@ -86,28 +96,101 @@ func ScanFolder(folderPath string, opts ScanOptions) ([]LibraryImage, error) {
 		return candidates[i].ModTime().After(candidates[j].ModTime())
 	})
 
+	// Work in bounded batches so corrupt files do not force thumbnail generation
+	// for the entire folder after MaxFiles successful images have been found.
+	const batchSize = 32
+	const workerCount = 4
 	var images []LibraryImage
-	for _, info := range candidates {
-		fullPath := filepath.Join(folderPath, info.Name())
-		thumb, width, height, err := GenerateThumbnail(fullPath, opts.ThumbnailWidth, opts.ThumbnailHeight)
-		if err != nil {
-			continue
+	for start := 0; start < len(candidates); start += batchSize {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-
-		images = append(images, LibraryImage{
-			Filepath:     fullPath,
-			Filename:     info.Name(),
-			ModifiedDate: info.ModTime().Format(time.RFC3339),
-			Thumbnail:    thumb,
-			Width:        width,
-			Height:       height,
-		})
-		if opts.MaxFiles > 0 && len(images) >= opts.MaxFiles {
-			break
+		end := start + batchSize
+		if end > len(candidates) {
+			end = len(candidates)
+		}
+		batch := scanThumbnailBatch(ctx, folderPath, candidates[start:end], opts, workerCount)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		for _, image := range batch {
+			images = append(images, image)
+			if opts.MaxFiles > 0 && len(images) >= opts.MaxFiles {
+				return images, nil
+			}
 		}
 	}
 
 	return images, nil
+}
+
+// scanThumbnailBatch generates thumbnails with a fixed worker pool and returns
+// successful results in the original candidate order.
+func scanThumbnailBatch(ctx context.Context, folderPath string, candidates []os.FileInfo, opts ScanOptions, workerCount int) []LibraryImage {
+	type indexedImage struct {
+		index int
+		image LibraryImage
+	}
+	results := make([]LibraryImage, len(candidates))
+	valid := make([]bool, len(candidates))
+	jobs := make(chan int)
+	completed := make(chan indexedImage, len(candidates))
+
+	var wg sync.WaitGroup
+	for i := 0; i < workerCount; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				if ctx.Err() != nil {
+					continue
+				}
+				info := candidates[index]
+				fullPath := filepath.Join(folderPath, info.Name())
+				thumb, width, height, err := GenerateThumbnail(fullPath, opts.ThumbnailWidth, opts.ThumbnailHeight)
+				if err != nil {
+					continue
+				}
+				completed <- indexedImage{
+					index: index,
+					image: LibraryImage{
+						Filepath:     fullPath,
+						Filename:     info.Name(),
+						ModifiedDate: info.ModTime().Format(time.RFC3339),
+						Thumbnail:    thumb,
+						Width:        width,
+						Height:       height,
+					},
+				}
+			}
+		}()
+	}
+
+	go func() {
+		defer close(jobs)
+		for index := range candidates {
+			if ctx.Err() != nil {
+				return
+			}
+			jobs <- index
+		}
+	}()
+	go func() {
+		wg.Wait()
+		close(completed)
+	}()
+	for result := range completed {
+		results[result.index] = result.image
+		valid[result.index] = true
+	}
+
+	images := make([]LibraryImage, 0, len(candidates))
+	for index, image := range results {
+		if valid[index] {
+			images = append(images, image)
+		}
+	}
+	return images
 }
 
 // DeleteImage removes an image file from disk

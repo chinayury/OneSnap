@@ -36,6 +36,8 @@ import (
 // Version is set at build time via ldflags
 var Version = "dev"
 
+var errStaleLibraryScan = errors.New("stale library scan")
+
 // App struct
 type App struct {
 	ctx              context.Context
@@ -63,6 +65,13 @@ type App struct {
 
 	// Invalidates clipboard writes that are still waiting for the OS clipboard.
 	clipboardGeneration atomic.Uint64
+
+	// Library scan cancellation state.
+	libraryScanMu               sync.Mutex
+	libraryScanCancel           context.CancelFunc
+	libraryScanLatestID         int
+	libraryScanActiveID         int
+	libraryScanCancelledThrough int
 }
 
 // NewApp creates a new App application struct
@@ -1125,8 +1134,41 @@ func (a *App) SaveEditorConfig(editor *config.EditorConfig) error {
 
 // ==================== Screenshot Library ====================
 
-// GetLibraryImages returns all screenshots from QuickSave folder
-func (a *App) GetLibraryImages() ([]library.LibraryImage, error) {
+// GetLibraryImages returns all screenshots from QuickSave folder. requestID is
+// a monotonic frontend sequence number; stale calls are rejected before they
+// can cancel or replace a newer scan.
+func (a *App) GetLibraryImages(requestID int) ([]library.LibraryImage, error) {
+	a.libraryScanMu.Lock()
+	if requestID < a.libraryScanLatestID || requestID <= a.libraryScanCancelledThrough {
+		a.libraryScanMu.Unlock()
+		return nil, errStaleLibraryScan
+	}
+	a.libraryScanLatestID = requestID
+	if a.libraryScanActiveID == requestID {
+		a.libraryScanMu.Unlock()
+		return nil, errors.New("library scan is already in progress")
+	}
+	if a.libraryScanCancel != nil {
+		a.libraryScanCancel()
+	}
+	a.libraryScanActiveID = requestID
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	scanCtx, cancel := context.WithCancel(ctx)
+	a.libraryScanCancel = cancel
+	a.libraryScanMu.Unlock()
+	defer func() {
+		a.libraryScanMu.Lock()
+		if a.libraryScanActiveID == requestID {
+			a.libraryScanCancel = nil
+			a.libraryScanActiveID = 0
+		}
+		a.libraryScanMu.Unlock()
+		cancel()
+	}()
+
 	folder := a.config.Load().QuickSave.Folder
 	if folder == "" {
 		// Fallback to default location
@@ -1138,7 +1180,30 @@ func (a *App) GetLibraryImages() ([]library.LibraryImage, error) {
 	}
 
 	opts := library.DefaultScanOptions()
-	return library.ScanFolder(folder, opts)
+	return library.ScanFolderContext(scanCtx, folder, opts)
+}
+
+// CancelLibraryScan stops thumbnail work for a closed or superseded library
+// window. Stale cancellations cannot cancel a newer request.
+func (a *App) CancelLibraryScan(requestID int) {
+	a.libraryScanMu.Lock()
+	defer a.libraryScanMu.Unlock()
+	if requestID < a.libraryScanLatestID {
+		return
+	}
+	if requestID > a.libraryScanLatestID {
+		a.libraryScanLatestID = requestID
+	}
+	if requestID > a.libraryScanCancelledThrough {
+		a.libraryScanCancelledThrough = requestID
+	}
+	if a.libraryScanActiveID != 0 && a.libraryScanActiveID <= requestID {
+		if a.libraryScanCancel != nil {
+			a.libraryScanCancel()
+		}
+		a.libraryScanCancel = nil
+		a.libraryScanActiveID = 0
+	}
 }
 
 // OpenInEditor loads an image file into the editor

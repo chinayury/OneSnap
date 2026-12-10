@@ -513,6 +513,10 @@ func WritePngToClipboardForGeneration(pngBytes []byte, generation uint64, curren
 	// Normalize to RGBA for consistent DIB encoding.
 	rgba := image.NewRGBA(img.Bounds())
 	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
+	dib, err := dibEncode(rgba)
+	if err != nil {
+		return fmt.Errorf("clipboard: encode DIB: %w", err)
+	}
 
 	// Lock the OS thread: OpenClipboard/CloseClipboard must run on one
 	// thread, and GlobalAlloc/SetClipboardData are thread-safe only when
@@ -550,23 +554,16 @@ func WritePngToClipboardForGeneration(pngBytes []byte, generation uint64, curren
 		return errors.New("clipboard: EmptyClipboard failed")
 	}
 
-	dib, err := dibEncode(rgba)
-	if err != nil {
-		return fmt.Errorf("clipboard: encode DIB: %w", err)
-	}
 	if err := setClipboardBytes(CF_DIB, dib); err != nil {
 		return fmt.Errorf("clipboard: set CF_DIB: %w", err)
 	}
 
-	// Put PNG bytes under the "PNG" registered format for newer apps.
+	// Put the already-validated PNG bytes under the "PNG" registered format
+	// for newer apps. Re-encoding while the clipboard is open would extend the
+	// critical section and block other applications unnecessarily.
 	cfPNG := getPNGClipboardFormat()
 	if cfPNG != 0 {
-		// Re-encode the decoded image so the PNG bytes always match the
-		// image (e.g. after FIF/bit depth normalization).
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, rgba); err == nil {
-			_ = setClipboardBytes(cfPNG, buf.Bytes()) // Best-effort: DIB already set
-		}
+		_ = setClipboardBytes(cfPNG, pngBytes) // Best-effort: DIB already set
 	}
 
 	return nil
