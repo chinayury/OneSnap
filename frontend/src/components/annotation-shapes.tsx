@@ -186,7 +186,7 @@ function calculateCurvedArrowVertices(
 }
 
 import { Annotation } from '../types';
-import { EffectImages } from './editor-canvas';
+import { EffectImages, ScreenshotTransform } from './editor-canvas';
 
 interface AnnotationShapesProps {
   annotations: Annotation[];
@@ -197,6 +197,8 @@ interface AnnotationShapesProps {
   effectImages: EffectImages;
   canvasWidth: number;
   canvasHeight: number;
+  // Where the screenshot is drawn on the stage (padding offset + inset scale)
+  imageTransform: ScreenshotTransform;
 }
 
 interface ShapeProps {
@@ -211,6 +213,7 @@ interface EffectShapeProps extends ShapeProps {
   effectImages: EffectImages;
   canvasWidth: number;
   canvasHeight: number;
+  imageTransform: ScreenshotTransform;
   kind: 'mosaic' | 'blur';
 }
 
@@ -224,6 +227,7 @@ function EffectShape({
   effectImages,
   canvasWidth,
   canvasHeight,
+  imageTransform,
   kind,
 }: EffectShapeProps) {
   const groupRef = useRef<Konva.Group>(null);
@@ -254,8 +258,12 @@ function EffectShape({
         {processed && (
           <KonvaImage
             image={processed}
-            x={-annotation.x}
-            y={-annotation.y}
+            // The processed copy has the screenshot's own size, so it has to be
+            // placed and scaled exactly like the screenshot group on the stage.
+            x={imageTransform.x - annotation.x}
+            y={imageTransform.y - annotation.y}
+            scaleX={imageTransform.scale}
+            scaleY={imageTransform.scale}
             width={canvasWidth}
             height={canvasHeight}
             listening={false}
@@ -1182,9 +1190,14 @@ function TextShape({ annotation, isSelected, onSelect, onUpdate }: ShapeProps) {
     textarea.focus();
     textarea.select();
 
+    let removed = false;
     const removeTextarea = () => {
+      if (removed) return;
+      // Removing the focused element fires blur synchronously; the flag keeps
+      // that blur handler from committing the text a second time.
+      removed = true;
+      textarea.removeEventListener('input', autoResize);
       if (textarea.parentNode) {
-        textarea.removeEventListener('input', autoResize);
         document.body.removeChild(textarea);
       }
       setIsEditing(false);
@@ -1206,6 +1219,7 @@ function TextShape({ annotation, isSelected, onSelect, onUpdate }: ShapeProps) {
     });
 
     textarea.addEventListener('blur', () => {
+      if (removed) return;
       const newText = textarea.value || 'Text';
       onUpdate({ text: newText });
       removeTextarea();
@@ -1278,6 +1292,7 @@ export function AnnotationShapes({
   effectImages,
   canvasWidth,
   canvasHeight,
+  imageTransform,
 }: AnnotationShapesProps) {
   return (
     <Group>
@@ -1313,6 +1328,7 @@ export function AnnotationShapes({
                 effectImages={effectImages}
                 canvasWidth={canvasWidth}
                 canvasHeight={canvasHeight}
+                imageTransform={imageTransform}
                 kind="mosaic"
               />
             );
@@ -1324,6 +1340,7 @@ export function AnnotationShapes({
                 effectImages={effectImages}
                 canvasWidth={canvasWidth}
                 canvasHeight={canvasHeight}
+                imageTransform={imageTransform}
                 kind="blur"
               />
             );

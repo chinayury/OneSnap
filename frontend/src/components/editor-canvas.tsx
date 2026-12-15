@@ -190,6 +190,14 @@ export interface EffectImages {
   blur: HTMLCanvasElement | null;
 }
 
+// Placement of the screenshot on the stage, so that copies of it (mosaic/blur
+// effects) can be drawn at exactly the same position and scale
+export interface ScreenshotTransform {
+  x: number;
+  y: number;
+  scale: number;
+}
+
 // Build pixelated and blurred copies of the screenshot (display-size coordinates).
 // Rebuilt whenever the image or display size changes.
 function useEffectCanvases(
@@ -741,6 +749,11 @@ export function EditorCanvas({
   // Calculate offset to keep screenshot centered after scale
   const insetOffsetX = innerWidth * (1 - insetScale) / 2;
   const insetOffsetY = innerHeight * (1 - insetScale) / 2;
+  const imageTransform: ScreenshotTransform = {
+    x: actualPaddingX + insetOffsetX,
+    y: actualPaddingY + insetOffsetY,
+    scale: insetScale,
+  };
 
   // With snapshot-based crop, the screenshot is already cropped, so we use full dimensions
   const totalWidth = baseTotalWidth;
@@ -918,6 +931,7 @@ export function EditorCanvas({
                 effectImages={effectCanvases}
                 canvasWidth={innerWidth}
                 canvasHeight={innerHeight}
+                imageTransform={imageTransform}
               />
             </Group>
 
