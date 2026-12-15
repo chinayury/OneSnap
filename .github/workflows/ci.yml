@@ -15,6 +15,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate repository facade
+        shell: pwsh
+        run: .github/scripts/validate-repo-facade.ps1
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:

@@ -8,8 +8,10 @@ build/bin/
 dist/
 out/
 release/
+package/
 *.exe
 *.dll
+*.zip
 
 # Go
 *.test
@@ -38,4 +40,5 @@ temp/
 
 # Local AI assistant files
 .claude/
+.zcode/
 frontend/package.json.md5
