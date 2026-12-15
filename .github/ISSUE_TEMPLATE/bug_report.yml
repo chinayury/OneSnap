@@ -1,0 +1,49 @@
+name: Bug 报告 / Bug report
+description: 报告一个可复现的问题 / Report a reproducible problem
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请先搜索[已有 Issue](https://github.com/chinayury/OneSnap/issues)并查阅 [FAQ](https://github.com/chinayury/OneSnap/blob/main/docs/FAQ.md)，避免重复。
+        安全问题请按 [SECURITY.md](https://github.com/chinayury/OneSnap/blob/main/SECURITY.md) 私下反馈，不要在此公开。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述 / What happened
+      description: 清楚描述实际结果与期望结果。
+      placeholder: 截图后马赛克位置偏移；期望遮盖所选区域。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. 按 Ctrl+PrintScreen 截取区域
+        2. 选择马赛克工具，拖出矩形
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OneSnap 版本 / Version
+      description: 见更新窗口或 Releases 页面。
+      placeholder: "例如 0.4.2"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本 / Windows version
+      placeholder: "例如 Windows 11 23H2，150% 缩放，双显示器"
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息 / Additional context
+      description: 截图、日志或任何有助于定位的信息（请勿包含密钥或他人隐私）。
+    validations:
+      required: false

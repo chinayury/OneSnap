@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 常见问题 / FAQ
+    url: https://github.com/chinayury/OneSnap/blob/main/docs/FAQ.md
+    about: 安装、热键、导出、更新与隐私的常见疑问，请先查阅。
+  - name: 安全问题 / Security issue
+    url: https://github.com/chinayury/OneSnap/blob/main/SECURITY.md
+    about: 请按安全策略私下反馈，不要在公开 Issue 中披露漏洞细节。
+  - name: 官网 / Website
+    url: http://www.itmsky.com
+    about: 商业或其他联系。
