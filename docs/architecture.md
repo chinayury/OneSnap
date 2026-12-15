@@ -40,7 +40,9 @@ GDI 会破坏 32bpp DIB 的 alpha 通道，所以先把字形渲染到独立小 
 - 所有标注是不可变数据（`Annotation` 数组），通过 undo/redo 快照栈管理；
 - 形状渲染在 `annotation-shapes.tsx`，选区/缩放用 Konva Transformer；
 - **马赛克/模糊**：对整张截图预生成像素化/模糊画布（display 尺寸坐标），
-  标注形状以 `clipFunc` 裁剪显示，拖动时实时同步保证像素对位；
+  标注形状以 `clipFunc` 裁剪显示，拖动时实时同步保证像素对位。效果画布按截图自身尺寸生成，
+  渲染时通过 `ScreenshotTransform`（截图在舞台上的内边距偏移与缩进缩放）定位，
+  使遮盖区域与底图严格对齐，默认内边距、内边距为 0 和缩进大于 0 时均正确；
 - 裁剪保留原图与标注快照，可重新选择裁剪范围。预览和已确认的编辑状态各自独立。取消或切换工具时，保留已应用的裁剪、标注和撤销记录。预览期间暂停标注的选择、拖动和撤销重做。 [ShareX 裁剪说明](https://getsharex.com/docs/image-editor) · [ksnip 发布记录](https://github.com/ksnip/ksnip/blob/master/CHANGELOG.md)
 - 导出走 `stage.toDataURL/toCanvas`（隐藏 Transformer，1:1 像素比）。
 
