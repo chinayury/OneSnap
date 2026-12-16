@@ -81,22 +81,24 @@ foreach ($rel in @('README.md', 'README.en.md')) {
   }
 }
 
-# 5. LICENSE must be the plain MIT text; third-party attribution lives in NOTICE.
+# 5. LICENSE carries the MIT text plus the WinShot BSD attribution; NOTICE lists
+# the remaining third-party components.
 $licensePath = Join-Path $root 'LICENSE'
 if (Test-Path -LiteralPath $licensePath) {
   $license = Get-Content -LiteralPath $licensePath -Raw
   if ($license -notmatch 'MIT License') { $failures.Add('LICENSE is not MIT') }
   if ($license -notmatch 'Copyright \(c\) 2026 智维ITMSKY') { $failures.Add('LICENSE missing copyright line') }
   if ($license -match 'AFFERO|Affero') { $failures.Add('LICENSE still mentions AGPL') }
+  if ($license -notmatch 'WinShot') { $failures.Add('LICENSE missing WinShot attribution') }
+  if ($license -notmatch 'BSD 3-Clause') { $failures.Add('LICENSE missing WinShot license name') }
 }
 $noticePath = Join-Path $root 'NOTICE'
 if (-not (Test-Path -LiteralPath $noticePath)) {
   $failures.Add('NOTICE is missing')
 } else {
   $notice = Get-Content -LiteralPath $noticePath -Raw
-  if ($notice -notmatch 'WinShot') { $failures.Add('NOTICE missing WinShot attribution') }
-  if ($notice -notmatch 'BSD 3-Clause') { $failures.Add('NOTICE missing WinShot license name') }
   if ($notice -notmatch 'SPDX-License-Identifier:\s*MIT\b') { $failures.Add('NOTICE missing SPDX MIT') }
+  if ($notice -notmatch 'OFL') { $failures.Add('NOTICE missing font license reference') }
 }
 
 # 6. Root package.json is the single version source and carries repo metadata.

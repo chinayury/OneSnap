@@ -199,4 +199,4 @@ SPDX-License-Identifier: MIT
 > 本程序是自由软件：你可以遵照 MIT 许可证的规定，重新分发和/或修改它。
 > 本程序按「原样」提供，不提供任何明示或默示担保，包括但不限于适销性、特定用途适用性和非侵权保证。详情请参阅 [LICENSE](LICENSE)。
 > 使用、复制或分发本程序时，须保留上述版权声明与许可声明。MIT 许可证不授予商标使用权，项目名称、Logo 与官网标识不在授权范围内。
-> 本项目基于 WinShot（BSD-3-Clause）深度改版，上游许可声明逐字保留于 [NOTICE](NOTICE)。
+> 本项目基于 WinShot（BSD-3-Clause）深度改版，上游许可声明逐字保留于 [LICENSE](LICENSE) 末尾。

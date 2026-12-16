@@ -4,8 +4,8 @@
 
 ## v0.4.4 (2026-12-16)
 
-- `LICENSE` 收敛为纯 MIT 标准全文，第三方归属（WinShot BSD-3-Clause、Nunito 字体 SIL OFL、依赖许可汇总）移至新增的 `NOTICE`，发布包同时附带两份文件。此前把 BSD 归属附在 MIT 正文之后，导致代码托管平台无法识别许可类型。
-- 门面校验分别检查 `LICENSE` 与 `NOTICE`，任一缺失或不符即失败。
+- `LICENSE` 保留 MIT 标准正文并附 WinShot（BSD-3-Clause）归属声明，满足源码分发保留版权声明的义务；新增 `NOTICE` 汇总其余第三方组件（Nunito 字体 SIL OFL、Go 与前端依赖许可），发布包同时附带两份文件。
+- 门面校验检查 `LICENSE` 的 MIT 正文、版权行与 WinShot 归属，并检查 `NOTICE` 的 SPDX 与字体许可引用。
 
 ## v0.4.3 (2026-12-16)
 
