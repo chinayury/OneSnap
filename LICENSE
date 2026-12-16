@@ -21,13 +21,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-OneSnap copyright and third-party attribution
+WinShot (BSD 3-Clause License)
 ------------------------------------------------------------------------------
-
-Copyright (C) 2026 智维ITMSKY
-Developer: 智维ITMSKY
-Website: http://www.itmsky.com
-SPDX-License-Identifier: MIT
 
 OneSnap is a substantial rework of the original codebase. Portions of this
 program are derived from WinShot by mrgoonie and its contributors, which is
@@ -60,3 +55,18 @@ distributed under the BSD 3-Clause License:
     CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
     ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
     POSSIBILITY OF SUCH DAMAGE.
+
+------------------------------------------------------------------------------
+Third-party components
+------------------------------------------------------------------------------
+
+Nunito font — SIL Open Font License 1.1
+    Bundled at frontend/src/assets/fonts/nunito-v16-latin-regular.woff2, with
+    the license text at frontend/src/assets/fonts/OFL.txt.
+
+Go dependencies — MIT / BSD-3-Clause / BSD-2-Clause / ISC / Apache-2.0
+    The full dependency list and versions are pinned in go.mod and go.sum.
+    No copyleft (GPL / LGPL / AGPL) dependency is linked.
+
+JavaScript dependencies — MIT / ISC / Apache-2.0
+    Pinned in frontend/package-lock.json.

@@ -59,10 +59,12 @@ jobs:
         run: |
           if (-not (Test-Path 'build/bin/OneSnap.exe')) { throw 'OneSnap.exe not produced' }
           if (-not (Test-Path 'LICENSE')) { throw 'LICENSE not found' }
+          if (-not (Test-Path 'NOTICE')) { throw 'NOTICE not found' }
           $stage = 'package'
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item 'build/bin/OneSnap.exe' "$stage/OneSnap.exe" -Force
           Copy-Item 'LICENSE' "$stage/LICENSE" -Force
+          Copy-Item 'NOTICE' "$stage/NOTICE" -Force
           Compress-Archive -Path "$stage/*" -DestinationPath "OneSnap-$env:VERSION-Windows-x64.zip" -Force
           Get-Item "OneSnap-$env:VERSION-Windows-x64.zip" | Select-Object Name, Length
 

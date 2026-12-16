@@ -2,6 +2,11 @@
 
 本文件记录面向用户的可见变更。版本号以根目录 `package.json` 为唯一来源。
 
+## v0.4.4 (2026-12-16)
+
+- `LICENSE` 收敛为纯 MIT 标准全文，第三方归属（WinShot BSD-3-Clause、Nunito 字体 SIL OFL、依赖许可汇总）移至新增的 `NOTICE`，发布包同时附带两份文件。此前把 BSD 归属附在 MIT 正文之后，导致代码托管平台无法识别许可类型。
+- 门面校验分别检查 `LICENSE` 与 `NOTICE`，任一缺失或不符即失败。
+
 ## v0.4.3 (2026-12-16)
 
 - 许可协议由 AGPL-3.0-or-later 变更为 MIT License：`LICENSE` 全文替换为官方 MIT 文本，`package.json` 的 `license` 字段、README 中英文许可章节与徽章、贡献指南、常见问题、门面校验脚本同步更新。基于 WinShot（BSD-3-Clause）的上游许可声明逐字保留在 `LICENSE` 末尾。
