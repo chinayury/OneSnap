@@ -81,12 +81,13 @@ foreach ($rel in @('README.md', 'README.en.md')) {
   }
 }
 
-# 5. License must remain AGPL-3.0-or-later with the WinShot attribution.
+# 5. License must remain MIT with the WinShot attribution.
 $licensePath = Join-Path $root 'LICENSE'
 if (Test-Path -LiteralPath $licensePath) {
   $license = Get-Content -LiteralPath $licensePath -Raw
-  if ($license -notmatch 'GNU AFFERO GENERAL PUBLIC LICENSE') { $failures.Add('LICENSE is not AGPL') }
-  if ($license -notmatch 'AGPL-3\.0-or-later') { $failures.Add('LICENSE missing SPDX AGPL-3.0-or-later') }
+  if ($license -notmatch 'MIT License') { $failures.Add('LICENSE is not MIT') }
+  if ($license -notmatch 'SPDX-License-Identifier:\s*MIT\b') { $failures.Add('LICENSE missing SPDX MIT') }
+  if ($license -match 'AFFERO|Affero') { $failures.Add('LICENSE still mentions AGPL') }
   if ($license -notmatch 'WinShot') { $failures.Add('LICENSE missing WinShot attribution') }
 }
 
@@ -95,7 +96,7 @@ $pkgPath = Join-Path $root 'package.json'
 if (Test-Path -LiteralPath $pkgPath) {
   $pkg = Get-Content -LiteralPath $pkgPath -Raw | ConvertFrom-Json
   if ($pkg.version -notmatch '^\d+\.\d+\.\d+$') { $failures.Add("package.json version is not semver: $($pkg.version)") }
-  if ($pkg.license -ne 'AGPL-3.0-or-later') { $failures.Add('package.json license must be AGPL-3.0-or-later') }
+  if ($pkg.license -ne 'MIT') { $failures.Add('package.json license must be MIT') }
 }
 
 if ($failures.Count -gt 0) {

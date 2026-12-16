@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/chinayury/OneSnap/actions/workflows/ci.yml/badge.svg)](https://github.com/chinayury/OneSnap/actions/workflows/ci.yml)
 [![Release](https://github.com/chinayury/OneSnap/actions/workflows/release.yml/badge.svg)](https://github.com/chinayury/OneSnap/actions/workflows/release.yml)
-[![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D6)](#安装)
 
 [下载安装](#安装) · [30 秒快速上手](#30-秒快速上手) · [功能特性](#功能特性) · [常见问题](docs/FAQ.md) · [English](README.en.md)
@@ -192,11 +192,11 @@ OneSnap 由个人在业余时间维护，永久免费。如果它帮你省下了
 
 官网：http://www.itmsky.com
 
-许可证：GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later，见 [LICENSE](LICENSE)）
+许可证：MIT License（MIT，见 [LICENSE](LICENSE)）
 
-SPDX-License-Identifier: AGPL-3.0-or-later
+SPDX-License-Identifier: MIT
 
-> 本程序是自由软件：你可以遵照 GNU Affero 通用公共许可证第3版或后续版本的规定，重新分发和/或修改它。
-> 本程序旨在广泛共享，但不提供任何担保；甚至不包含适销性和特定用途适用性的默示保证。详情请参阅 GNU Affero General Public License。
-> 如果你修改本程序并通过网络向公众提供服务（SaaS、Web、API等在线服务），你必须向该服务的使用者提供对应修改后的完整源代码。
-> 你应当随本程序一同收到 GNU Affero 通用公共许可证 的副本；如未收到，详见 <https://www.gnu.org/licenses/>。
+> 本程序是自由软件：你可以遵照 MIT 许可证的规定，重新分发和/或修改它。
+> 本程序按「原样」提供，不提供任何明示或默示担保，包括但不限于适销性、特定用途适用性和非侵权保证。详情请参阅 [LICENSE](LICENSE)。
+> 使用、复制或分发本程序时，须保留上述版权声明与许可声明。MIT 许可证不授予商标使用权，项目名称、Logo 与官网标识不在授权范围内。
+> 本项目基于 WinShot（BSD-3-Clause）深度改版，上游许可声明逐字保留于 [LICENSE](LICENSE) 末尾。

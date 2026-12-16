@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/chinayury/OneSnap/actions/workflows/ci.yml/badge.svg)](https://github.com/chinayury/OneSnap/actions/workflows/ci.yml)
 [![Release](https://github.com/chinayury/OneSnap/actions/workflows/release.yml/badge.svg)](https://github.com/chinayury/OneSnap/actions/workflows/release.yml)
-[![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D6)](#install)
 
 [Download](#install) · [Quick start](#quick-start) · [Features](#features) · [FAQ](docs/FAQ.md) · [简体中文](README.md)
@@ -193,11 +193,11 @@ Copyright: Copyright (C) 2026 智维ITMSKY
 
 Website: http://www.itmsky.com
 
-License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later, see [LICENSE](LICENSE))
+License: MIT License (MIT, see [LICENSE](LICENSE))
 
-SPDX-License-Identifier: AGPL-3.0-or-later
+SPDX-License-Identifier: MIT
 
-> This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
-> This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
-> If you modify this program and let the public use it over a network (SaaS, web sites, APIs and other online services), you must offer the complete corresponding source of the modified version to the users of that service.
-> You should have received a copy of the GNU Affero General Public License along with this program; if not, see <https://www.gnu.org/licenses/>.
+> This program is free software: you may redistribute and/or modify it under the terms of the MIT License.
+> This program is provided "AS IS", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. See [LICENSE](LICENSE) for details.
+> The above copyright notice and this permission notice must be included in all copies or substantial portions of the Software. The MIT License grants no trademark rights; the project name, logo and website identity are not covered.
+> OneSnap is a substantial rework of WinShot (BSD-3-Clause); the upstream notice is preserved verbatim at the end of [LICENSE](LICENSE).

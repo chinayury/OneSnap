@@ -62,7 +62,7 @@ PNG 用 `.png`，JPEG 用 `.jpg` 或 `.jpeg`（不区分大小写）。后缀与
 ## 其他
 
 **开源许可证是什么？**
-AGPL-3.0-or-later，详见 [LICENSE](../LICENSE)。基于 WinShot（BSD-3-Clause）深度改版。
+MIT，详见 [LICENSE](../LICENSE)。基于 WinShot（BSD-3-Clause）深度改版。
 
 **怎么参与贡献或反馈问题？**
 见[贡献指南](../CONTRIBUTING.md)与[获取帮助](../SUPPORT.md)；安全问题请按[安全策略](../SECURITY.md)私下反馈。

@@ -65,4 +65,4 @@ wails build
 
 ## 许可
 
-提交贡献即表示你同意你的改动以本项目的 [AGPL-3.0-or-later](LICENSE) 许可证发布。
+提交贡献即表示你同意你的改动以本项目的 [MIT](LICENSE) 许可证发布。
