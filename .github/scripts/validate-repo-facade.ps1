@@ -81,16 +81,17 @@ foreach ($rel in @('README.md', 'README.en.md')) {
   }
 }
 
-# 5. LICENSE carries the MIT text plus the WinShot BSD attribution; NOTICE lists
-# the remaining third-party components.
+# 5. LICENSE must be the standard MIT text only; NOTICE carries the WinShot
+# attribution and the remaining third-party components.
 $licensePath = Join-Path $root 'LICENSE'
 if (Test-Path -LiteralPath $licensePath) {
   $license = Get-Content -LiteralPath $licensePath -Raw
   if ($license -notmatch 'MIT License') { $failures.Add('LICENSE is not MIT') }
   if ($license -notmatch 'Copyright \(c\) 2026 智维ITMSKY') { $failures.Add('LICENSE missing copyright line') }
   if ($license -match 'AFFERO|Affero') { $failures.Add('LICENSE still mentions AGPL') }
-  if ($license -notmatch 'WinShot') { $failures.Add('LICENSE missing WinShot attribution') }
-  if ($license -notmatch 'BSD 3-Clause') { $failures.Add('LICENSE missing WinShot license name') }
+  if ($license -match 'WinShot|BSD 3-Clause') { $failures.Add('LICENSE must contain the standard MIT text only; move attribution to NOTICE') }
+  $lastLine = ($license.Trim() -split "`r?`n")[-1].Trim()
+  if ($lastLine -ne 'SOFTWARE.') { $failures.Add("LICENSE does not end with the MIT text (last line: $lastLine)") }
 }
 $noticePath = Join-Path $root 'NOTICE'
 if (-not (Test-Path -LiteralPath $noticePath)) {
@@ -98,6 +99,8 @@ if (-not (Test-Path -LiteralPath $noticePath)) {
 } else {
   $notice = Get-Content -LiteralPath $noticePath -Raw
   if ($notice -notmatch 'SPDX-License-Identifier:\s*MIT\b') { $failures.Add('NOTICE missing SPDX MIT') }
+  if ($notice -notmatch 'WinShot') { $failures.Add('NOTICE missing WinShot attribution') }
+  if ($notice -notmatch 'BSD 3-Clause') { $failures.Add('NOTICE missing WinShot license name') }
   if ($notice -notmatch 'OFL') { $failures.Add('NOTICE missing font license reference') }
 }
 

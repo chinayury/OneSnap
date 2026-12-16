@@ -200,4 +200,4 @@ SPDX-License-Identifier: MIT
 > This program is free software: you may redistribute and/or modify it under the terms of the MIT License.
 > This program is provided "AS IS", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. See [LICENSE](LICENSE) for details.
 > The above copyright notice and this permission notice must be included in all copies or substantial portions of the Software. The MIT License grants no trademark rights; the project name, logo and website identity are not covered.
-> OneSnap is a substantial rework of WinShot (BSD-3-Clause); the upstream notice is preserved verbatim at the end of [LICENSE](LICENSE).
+> OneSnap is a substantial rework of WinShot (BSD-3-Clause); the upstream notice is preserved verbatim in [NOTICE](NOTICE).

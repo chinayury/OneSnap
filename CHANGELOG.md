@@ -2,6 +2,12 @@
 
 本文件记录面向用户的可见变更。版本号以根目录 `package.json` 为唯一来源。
 
+## v0.4.5 (2026-12-16)
+
+- `LICENSE` 收敛为标准 MIT 协议全文（仅版权行填入本项目署名），不再附加任何第三方段落，代码托管平台可正确识别为 MIT。
+- WinShot（BSD-3-Clause）归属声明与 Nunito 字体 SIL OFL、Go / 前端依赖许可汇总统一移入 `NOTICE`；发布包同时附带 `LICENSE` 与 `NOTICE`。
+- 门面校验要求 `LICENSE` 必须是纯 MIT 文本并以 MIT 末行结束，第三方归属只允许出现在 `NOTICE`。
+
 ## v0.4.4 (2026-12-16)
 
 - `LICENSE` 保留 MIT 标准正文并附 WinShot（BSD-3-Clause）归属声明，满足源码分发保留版权声明的义务；新增 `NOTICE` 汇总其余第三方组件（Nunito 字体 SIL OFL、Go 与前端依赖许可），发布包同时附带两份文件。
